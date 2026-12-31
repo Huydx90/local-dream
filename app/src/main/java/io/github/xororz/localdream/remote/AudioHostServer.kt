@@ -147,7 +147,12 @@ class AudioHostServer(
         if (headers["transfer-encoding"]?.contains("chunked", ignoreCase = true) == true) {
             throw HttpException(411, "chunked request bodies are not supported; send Content-Length")
         }
-        val contentLength = headers["content-length"]?.toLongOrNull() ?: 0L
+        val contentLengthHeader = headers["content-length"]
+        val contentLength = contentLengthHeader?.toLongOrNull() ?: if (contentLengthHeader == null) {
+            0L
+        } else {
+            throw HttpException(400, "invalid Content-Length")
+        }
         if (contentLength < 0L) throw HttpException(400, "invalid Content-Length")
         if (contentLength > MAX_BODY_BYTES) throw HttpException(413, "audio request exceeds the 12 MiB limit")
 
