@@ -189,7 +189,7 @@ class RemoteHostService : Service() {
             protocol = RemoteProtocol.PROTOCOL_VERSION,
             version = BuildConfig.VERSION_NAME,
             deviceName = Build.MODEL,
-        ).toJson().put("audio_port", RemoteProtocol.AUDIO_PORT)
+        ).toJson()\n            .put("audio_port", RemoteProtocol.AUDIO_PORT)\n            .put("audio_enabled", audioServer != null)
 
         override fun models(): JSONObject {
             val context = applicationContext
