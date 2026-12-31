@@ -13,7 +13,6 @@ import io.github.xororz.localdream.data.AudioModelStorage
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -90,7 +89,7 @@ class KokoroRuntime : AutoCloseable {
                     defaultVoiceId = defaultVoiceId,
                     speakingRate = speakingRate,
                     targetBucket = targetBucket,
-                    cacheDirectory = File(context.cacheDir, CACHE_DIR).absolutePath,
+                    cacheDir = File(context.cacheDir, CACHE_DIR).absolutePath,
                 )
                 TextToSpeech.create(options)
             }
