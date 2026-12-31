@@ -58,6 +58,14 @@ object AudioModelStorage {
         if (!isValid(downloadedFile, model.sha256)) {
             throw IOException("Invalid or incomplete audio model: ${model.fileName}")
         }
+        return installVerified(context, model, downloadedFile)
+    }
+
+    /** Installs a file only after the caller has verified its model checksum. */
+    internal fun installVerified(context: Context, model: Model, downloadedFile: File): File {
+        if (!downloadedFile.isFile || downloadedFile.length() <= 0L) {
+            throw IOException("Audio model download is missing or empty: ${model.fileName}")
+        }
         val target = modelFile(context, model)
         val staged = File(target.parentFile, "${target.name}.installing")
         target.parentFile?.let {
