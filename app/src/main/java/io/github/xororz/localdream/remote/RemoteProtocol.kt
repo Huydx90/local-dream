@@ -17,6 +17,7 @@ import org.json.JSONObject
 object RemoteProtocol {
     const val CONTROL_PORT = 8808
     const val GENERATION_PORT = 8081
+    const val AUDIO_PORT = 8082
     const val PROTOCOL_VERSION = 1
     const val APP_ID = "localdream"
 
