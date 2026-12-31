@@ -123,10 +123,12 @@ class AudioModelDownloadService : Service() {
                 val append = response.code == 206 && existingBytes > 0L
                 if (append) {
                     val range = response.header("Content-Range")
-                        ?: throw IOException("Server returned 206 without Content-Range")
-                    val start = CONTENT_RANGE.find(range)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                    val start = range?.let {
+                        CONTENT_RANGE.find(it)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                    }
                     if (start != existingBytes) {
-                        throw IOException("Invalid resume offset from server")
+                        part.delete()
+                        throw IOException("Invalid resume offset; partial file removed, retry the download")
                     }
                 }
 
