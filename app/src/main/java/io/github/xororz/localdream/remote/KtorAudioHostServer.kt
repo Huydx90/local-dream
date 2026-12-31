@@ -143,7 +143,7 @@ class KtorAudioHostServer(
 
                         post("/asr/stream") {
                             val request = call.readBoundedBody(MAX_AUDIO_BODY_BYTES)
-                            val samples = decodeAsr(request, call.request.headers)
+                            val samples = withContext(Dispatchers.Default) { decodeAsr(request, call.request.headers) }
                             call.respondSse { emit -> handler.transcribeStream(samples, emit) }
                         }
 
