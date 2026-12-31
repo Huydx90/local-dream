@@ -218,7 +218,7 @@ class AudioHostApiHandler(
                 totalSamples += chunk.samples.size
             }
         }
-        return JSONObject()
+        JSONObject()
             .put("sample_rate_hz", PcmAudioCodec.TTS_SAMPLE_RATE_HZ)
             .put("channels", 1)
             .put("format", "f32le")
