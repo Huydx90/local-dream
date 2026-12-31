@@ -21,6 +21,7 @@ object AudioModelStorage {
         val fileName: String,
         val downloadUrl: String,
         val sha256: String,
+        val estimatedSizeBytes: Long,
         val license: String,
     ) {
         PARAKEET(
@@ -28,6 +29,7 @@ object AudioModelStorage {
             fileName = "parakeet_tdt_0.6b_v3_5s_i8_stateful.litertlm",
             downloadUrl = "https://huggingface.co/litert-community/parakeet-tdt-0.6b-v3/resolve/main/parakeet_tdt_0.6b_v3_5s_i8_stateful.litertlm",
             sha256 = "66c5a74cf6c2c1d2b990901f6cece5bb53e3214dbceafa0989900a6f0eeb3504",
+            estimatedSizeBytes = 615L * 1024L * 1024L,
             license = "CC-BY-4.0",
         ),
         KOKORO(
@@ -35,6 +37,7 @@ object AudioModelStorage {
             fileName = "kokoro_int8_gpu_fp16.litertlm",
             downloadUrl = "https://huggingface.co/litert-community/Kokoro-82M/resolve/bf1c2405642aa310bd210205c22d3ae1abc253fb/kokoro_int8_gpu_fp16.litertlm",
             sha256 = "1ef178b127ec48c737daf17eabb4cea5f6b3ffbc510aced270fe5c267bbeac52",
+            estimatedSizeBytes = 295L * 1024L * 1024L,
             license = "Apache-2.0",
         ),
     }
