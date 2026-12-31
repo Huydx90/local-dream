@@ -6,6 +6,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import android.os.StatFs
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -94,6 +95,14 @@ class AudioModelDownloadService : Service() {
             }
 
             val existingBytes = part.length()
+            val requiredBytes = (model.estimatedSizeBytes - existingBytes).coerceAtLeast(0L) +
+                MIN_FREE_SPACE_BYTES
+            val availableBytes = StatFs(part.parentFile!!.absolutePath).availableBytes
+            if (availableBytes < requiredBytes) {
+                throw IOException(
+                    "Not enough free storage: need about ${requiredBytes / (1024L * 1024L)} MiB",
+                )
+            }
             val request = Request.Builder()
                 .url(model.downloadUrl)
                 .apply {
@@ -251,6 +260,7 @@ class AudioModelDownloadService : Service() {
         private const val NOTIFICATION_ID = 2002
         private const val SUCCESS_DISPLAY_MS = 1500L
         private const val ERROR_DISPLAY_MS = 3000L
+        private const val MIN_FREE_SPACE_BYTES = 64L * 1024L * 1024L
         private const val ACTION_DOWNLOAD = "io.github.xororz.localdream.action.DOWNLOAD_AUDIO_MODEL"
         private const val EXTRA_MODEL_ID = "audio_model_id"
         private val CONTENT_RANGE = Regex("^bytes (\\d+)-\\d+/(?:\\d+|\\*)$")
