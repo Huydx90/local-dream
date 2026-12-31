@@ -17,7 +17,15 @@ def call(url, body=None, timeout=30):
     return urllib.request.urlopen(request, timeout=timeout)
 
 
-def select(control, model_id, width, height):
+def healthy(generation):
+    try:
+        with call(f"{generation}/health", timeout=5) as response:
+            return response.status == 200
+    except OSError:  # nothing listens until the model has loaded
+        return False
+
+
+def select(control, generation, model_id, width, height):
     call(f"{control}/select", {"model_id": model_id, "width": width, "height": height})
     for _ in range(180):
         time.sleep(1)
@@ -25,9 +33,10 @@ def select(control, model_id, width, height):
         if status["state"] == "error":
             raise RuntimeError(status["message"])
         # Also compare the selection: /status may still describe the old model.
+        # "running" only means the process started, so wait for /health too.
         if (status["state"], status["serving_model_id"], status["width"], status["height"]) == (
             "running", model_id, width, height,
-        ):
+        ) and healthy(generation):
             return
     raise TimeoutError("model did not start")
 
@@ -58,7 +67,7 @@ def main():
         return
     model = models[sys.argv[2]]
     size = model["generation_size"]
-    select(control, model["id"], size, size)
+    select(control, generation, model["id"], size, size)
     defaults = model["defaults"]
     image = generate(
         generation, prompt=sys.argv[3], negative_prompt=defaults["negative_prompt"],

@@ -1,4 +1,4 @@
-# Phát hành bản cập nhật và dùng API
+# Build và phát hành bản cập nhật
 
 ## Bản cập nhật cài đè
 
@@ -40,28 +40,4 @@ bash app/src/main/cpp/dit/build.sh
 Chạy lần lượt: build song song cần hơn 16 GB RAM. Nếu chỉ sửa Kotlin thì chỉ cần
 lệnh `gradlew` cuối, miễn là các file `.so` đã build vẫn còn.
 
-## API
-
-Bật **Host mode** trong app. Cả hai cổng đều là HTTP, **không có xác thực**: chỉ dùng
-trong mạng tin cậy, không mở ra Internet.
-
-| Cổng | Endpoint | Chức năng |
-| --- | --- | --- |
-| 8808 | `GET /info` | Thông tin thiết bị |
-| 8808 | `GET /models` | Model đã cài và tham số mặc định |
-| 8808 | `POST /select` | Nạp model: `{"model_id","width","height"}` |
-| 8808 | `GET /status` | `idle`, `starting`, `running`, `error` |
-| 8808 | `POST /stop` | Dừng model |
-| 8081 | `GET /health` | Backend đã sẵn sàng |
-| 8081 | `POST /generate` | Tạo ảnh |
-| 8081 | `POST /upscale` | Phóng to ảnh, trả JPEG |
-
-Cổng 8081 chỉ mở sau khi một model đã được nạp. `/generate` trả luồng SSE
-(`progress`, `complete`, `error`); sự kiện `complete` chứa ảnh base64 trong `image`.
-Đặt `"output_format": "png"` hoặc `"jpeg"`, vì mặc định `raw` là pixel thô.
-
-Tham số chính: `prompt` (bắt buộc), `negative_prompt`, `steps`, `cfg`, `seed`,
-`scheduler`, `width`, `height`, `output_format`; `image` (base64) và
-`denoise_strength` cho img2img; thêm `mask` cho inpaint.
-
-Client mẫu chỉ dùng thư viện chuẩn Python: [`api_client.py`](api_client.py).
+Hướng dẫn gọi API: [`API.md`](API.md).
