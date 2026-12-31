@@ -242,7 +242,7 @@ audio đang được nạp; hãy unload trước.
 
 Body là raw mono Float32 little-endian PCM, không phải WAV/MP3/WebM. Client cần giải mã audio
 bằng Web Audio hoặc thư viện media, chuyển thành Float32Array và gửi bytes. Server nhận sample
-rate 8–48 kHz rồi resample về 16 kHz. Chỉ hỗ trợ một kênh.
+rate 8–48 kHz rồi resample về 16 kHz. Chỉ hỗ trợ một kênh. Parakeet TDT 0.6B v3 hỗ trợ 25 ngôn ngữ châu Âu; không phải model nhận dạng tiếng Việt.
 
 Headers:
 
