@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import io.github.xororz.localdream.R
+import io.github.xororz.localdream.audio.AudioRuntimeRegistry
 import io.github.xororz.localdream.data.AudioModelStorage
 import io.github.xororz.localdream.data.ModelStorage
 import io.github.xororz.localdream.utils.Http
@@ -262,7 +263,8 @@ class AudioModelDownloadService : Service() {
             return ModelStorage.unlessMoving {
                 synchronized(_downloadState) {
                     val state = _downloadState.value
-                    if (state is DownloadState.Queued ||
+                    if (AudioRuntimeRegistry.isBusy ||
+                        state is DownloadState.Queued ||
                         state is DownloadState.Downloading ||
                         state is DownloadState.Verifying ||
                         state is DownloadState.Installing
