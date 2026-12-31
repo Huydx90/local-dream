@@ -103,6 +103,10 @@ class AudioModelDownloadService : Service() {
 
             client.newCall(request).execute().use { response ->
                 val body = response.body ?: throw IOException("Empty model download response")
+                if (response.code == 416) {
+                    part.delete()
+                    throw IOException("The saved partial file cannot be resumed; retry the download")
+                }
                 if (response.code != 200 && response.code != 206) {
                     throw IOException("Model download failed: HTTP ${response.code}")
                 }
