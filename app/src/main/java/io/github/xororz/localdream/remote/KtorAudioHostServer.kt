@@ -11,7 +11,7 @@ import io.ktor.server.application.call
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
-import io.ktor.server.plugins.cors.routing.CORS
+import io.ktor.server.plugins.cors.CORS
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.receiveStream
 import io.ktor.server.response.respondBytes
@@ -35,7 +35,7 @@ import java.io.InputStream
  * and the native image backend (8081). Inference is dispatched away from CIO
  * call threads, and request bodies are bounded before they reach the codecs.
  */
-class AudioHostServer(
+class KtorAudioHostServer(
     private val port: Int,
     private val handler: AudioHostHandler,
     private val canListen: () -> Boolean,
@@ -143,7 +143,7 @@ class AudioHostServer(
                             val requestBytes = call.readBoundedBody(MAX_JSON_BODY_BYTES)
                             val request = parseJson(requestBytes)
                             val audio = withContext(Dispatchers.IO) { handler.synthesize(request) }
-                            call.respondBytes(audio, ContentType.Audio.WAV)
+                            call.respondBytes(audio, ContentType.parse("audio/wav"))
                         }
 
                         post("/tts/stream") {
