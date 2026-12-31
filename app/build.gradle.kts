@@ -92,6 +92,7 @@ android {
         }
         jniLibs {
             useLegacyPackaging = true
+            pickFirsts += listOf("**/libfilterframework_jni.so")
         }
     }
     flavorDimensions += "version"
