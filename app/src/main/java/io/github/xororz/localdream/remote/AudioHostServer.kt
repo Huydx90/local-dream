@@ -8,8 +8,11 @@ import java.io.InputStream
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
 /**
@@ -64,9 +67,15 @@ class AudioHostServer(
         val socket = ServerSocket(port)
         serverSocket = socket
         running = true
-        workers = Executors.newFixedThreadPool(WORKER_COUNT) { runnable ->
-            Thread(runnable, "audio-host-worker")
-        }
+        workers = ThreadPoolExecutor(
+            WORKER_COUNT,
+            WORKER_COUNT,
+            0L,
+            TimeUnit.MILLISECONDS,
+            ArrayBlockingQueue(MAX_QUEUED_CONNECTIONS),
+            { runnable -> Thread(runnable, "audio-host-worker") },
+            ThreadPoolExecutor.AbortPolicy(),
+        )
         acceptThread = Thread({
             while (running) {
                 val client = try {
@@ -75,7 +84,13 @@ class AudioHostServer(
                     if (running) Log.w(TAG, "Audio accept failed: ${e.message}")
                     break
                 }
-                workers?.execute { serve(client) }
+                try {
+                    workers?.execute { serve(client) } ?: client.close()
+                } catch (_: RejectedExecutionException) {
+                    // Bound queued work so an unauthenticated LAN client cannot
+                    // grow an unbounded request queue.
+                    runCatching { client.close() }
+                }
             }
         }, "audio-host-accept").apply { start() }
         Log.i(TAG, "Audio API listening on $port")
@@ -130,8 +145,11 @@ class AudioHostServer(
         val headers = linkedMapOf<String, String>()
         var origin: String? = null
         var requestedHeaders: String? = null
+        var headerBytes = 0
         while (true) {
             val line = readLine(input) ?: throw HttpException(400, "incomplete headers")
+            headerBytes += line.length
+            if (headerBytes > MAX_HEADER_BYTES) throw HttpException(431, "request headers too large")
             if (line.isEmpty()) break
             val separator = line.indexOf(':')
             if (separator <= 0) throw HttpException(400, "bad header")
@@ -375,6 +393,8 @@ class AudioHostServer(
     companion object {
         private const val TAG = "AudioHostServer"
         private const val WORKER_COUNT = 4
+        private const val MAX_QUEUED_CONNECTIONS = 8
+        private const val MAX_HEADER_BYTES = 32 * 1024
         private const val SOCKET_TIMEOUT_MS = 120_000
         private const val MAX_BODY_BYTES = 12L * 1024L * 1024L
         private const val MAX_LINE_LENGTH = 8 * 1024
