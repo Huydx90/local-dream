@@ -21,6 +21,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.ktor.server.routing.route
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -88,6 +89,7 @@ class KtorAudioHostServer(
 
                     install(StatusPages) {
                         exception<Throwable> { call, cause ->
+                            if (cause is CancellationException) throw cause
                             Log.w(TAG, "Audio request failed: ${cause.message}", cause)
                             val status = when (cause) {
                                 is AudioRequestException -> cause.status
@@ -257,6 +259,8 @@ class KtorAudioHostServer(
             try {
                 val result = withContext(Dispatchers.IO) { action(emit) }
                 emit("done", result)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 emit("error", JSONObject().put("message", e.message ?: "stream failed"))
             }
