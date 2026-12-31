@@ -10,6 +10,7 @@ import com.google.mediapipe.tasks.audio.texttospeech.VoiceInfo
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
 import io.github.xororz.localdream.data.AudioModelStorage
+import io.github.xororz.localdream.data.ModelStorage
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +66,14 @@ class KokoroRuntime : AutoCloseable {
         if (snapshot.state == State.READY && engine != null) return@withLock snapshot
         snapshot = Snapshot(State.LOADING)
         closeEngine()
+        val reserved = ModelStorage.unlessMoving {
+            AudioRuntimeRegistry.setLoaded(ENGINE_ID, true)
+            true
+        }
+        if (reserved != true) {
+            snapshot = Snapshot(State.ERROR, modelName = modelFile.name, error = "Model storage is moving")
+            throw IOException("Cannot load Kokoro while model storage is moving")
+        }
 
         try {
             if (!modelFile.isFile || modelFile.length() <= 0L) {
