@@ -59,6 +59,7 @@ class KtorAudioHostServer(
                 factory = CIO,
                 host = "0.0.0.0",
                 port = port,
+                parentCoroutineContext = serverScope.coroutineContext,
                 module = {
                     install(CORS) {
                         anyHost()
