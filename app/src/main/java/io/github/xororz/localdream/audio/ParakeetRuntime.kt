@@ -131,10 +131,10 @@ class ParakeetRuntime : AutoCloseable {
                     .setDelegate(delegate)
                     .build(),
             )
-            .setSampleRateHz(SAMPLE_RATE_HZ)
+            .setSampleRateHz(SAMPLE_RATE_HZ.toDouble())
             .setEnableInterimResults(true)
             .setModelArchitecture(AudioTranscriber.ModelArchitecture.AUTO)
-            .setCacheDir(File(context.cacheDir, CACHE_DIR).absolutePath)
+            .setCacheDirectory(File(context.cacheDir, CACHE_DIR).absolutePath)
             .build()
         return AudioTranscriber.createFromOptions(context, options)
     }
