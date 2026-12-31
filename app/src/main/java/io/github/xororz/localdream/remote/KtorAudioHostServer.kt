@@ -126,11 +126,13 @@ class KtorAudioHostServer(
                                 )
                             }
                             post("/load") {
-                                val id = call.parameters["modelId"] ?: throw IllegalArgumentException("modelId is required")
+                                val id = call.parameters["modelId"]
+                                    ?: throw IllegalArgumentException("modelId is required")
                                 call.respondJson(withContext(Dispatchers.IO) { handler.load(id) })
                             }
                             post("/unload") {
-                                val id = call.parameters["modelId"] ?: throw IllegalArgumentException("modelId is required")
+                                val id = call.parameters["modelId"]
+                                    ?: throw IllegalArgumentException("modelId is required")
                                 call.respondJson(withContext(Dispatchers.IO) { handler.unload(id) })
                             }
                         }
