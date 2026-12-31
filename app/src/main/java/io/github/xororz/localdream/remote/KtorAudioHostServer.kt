@@ -6,7 +6,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.createApplicationPlugin
 import io.ktor.server.application.call
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.cio.CIO
@@ -77,13 +77,14 @@ class KtorAudioHostServer(
 
                     // Chrome may send a Private Network Access preflight when a
                     // public page targets the phone's private LAN address.
-                    intercept(ApplicationCallPipeline.Call) {
-                        call.response.headers.append(
-                            "Access-Control-Allow-Private-Network",
-                            "true",
-                        )
-                        proceed()
-                    }
+                    install(createApplicationPlugin("PrivateNetworkCors") {
+                        onCall { call ->
+                            call.response.headers.append(
+                                "Access-Control-Allow-Private-Network",
+                                "true",
+                            )
+                        }
+                    })
 
                     install(StatusPages) {
                         exception<Throwable> { call, cause ->
