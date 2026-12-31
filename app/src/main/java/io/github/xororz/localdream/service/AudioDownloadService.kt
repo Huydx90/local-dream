@@ -89,7 +89,7 @@ class AudioDownloadService : Service() {
     private fun summarize(all: Array<AudioModelStatus>): Pair<String, Int>? {
         val active = all.filter { it.state == AudioModelState.DOWNLOADING }
         if (active.isEmpty()) return null
-        val percent = active.sumOf { it.downloadedBytes } * 100 / active.sumOf { it.spec.totalBytes }
+        val percent = active.sumOf { it.downloadedBytes } * 100 / active.sumOf { it.spec.downloadBytes }
         return active.joinToString { it.spec.name } to percent.toInt()
     }
 

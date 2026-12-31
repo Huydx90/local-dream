@@ -75,6 +75,7 @@ import kotlinx.coroutines.withContext
 /** What the person can do with a model. The registry checks each again. */
 data class AudioModelActions(
     val onDownload: (thenLoad: Boolean) -> Unit = {},
+    val onUpgrade: () -> Unit = {},
     val onCancelDownload: () -> Unit = {},
     val onLoad: () -> Unit = {},
     val onUnload: () -> Unit = {},
@@ -121,6 +122,7 @@ fun AudioModelsPage(onMessage: (String) -> Unit, modifier: Modifier = Modifier) 
         actions = { spec ->
             AudioModelActions(
                 onDownload = { thenLoad -> act { current.download(spec.id, thenLoad) } },
+                onUpgrade = { act { current.download(spec.id, thenLoad = true, upgrade = true) } },
                 onCancelDownload = { current.cancelDownload(spec.id) },
                 onLoad = { act { current.load(spec.id) } },
                 onUnload = { act { current.unload(spec.id) } },
@@ -167,7 +169,7 @@ internal fun AudioModelsContent(
             val type = types[selected].first
             specs.filter { it.type == type }.forEach { spec ->
                 val now = status(spec)
-                AudioModelCard(now, path(spec), actions(spec)) {
+                AudioModelCard(now, path(now.spec), actions(spec)) {
                     if (type == AudioModelType.TTS && now.downloaded) voiceSection(now.loaded)
                 }
             }
@@ -213,15 +215,19 @@ private fun AudioModelCard(
 
             if (status.state == AudioModelState.DOWNLOADING) {
                 SmoothLinearWavyProgressIndicator(
-                    progress = status.downloadedBytes.toFloat() / spec.totalBytes,
+                    progress = status.downloadedBytes.toFloat() / spec.downloadBytes,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    stringResource(
-                        R.string.audio_progress,
-                        megabytes(status.downloadedBytes),
-                        megabytes(spec.totalBytes),
-                    ),
+                    if (spec.archive != null && status.downloadedBytes >= spec.downloadBytes) {
+                        stringResource(R.string.audio_unpacking)
+                    } else {
+                        stringResource(
+                            R.string.audio_progress,
+                            megabytes(status.downloadedBytes),
+                            megabytes(spec.downloadBytes),
+                        )
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -268,6 +274,11 @@ private fun Actions(status: AudioModelStatus, actions: AudioModelActions) {
                 Button(onClick = actions.onUnload, enabled = status.loaded) {
                     Text(stringResource(R.string.audio_unload))
                 }
+        }
+        status.upgrade?.takeIf { status.canUpgrade }?.let { better ->
+            OutlinedButton(onClick = actions.onUpgrade) {
+                Text(stringResource(R.string.audio_get_npu, megabytes(better.downloadBytes)))
+            }
         }
         if (status.downloaded) {
             TextButton(onClick = { confirmDelete = true }, enabled = status.canDelete) {

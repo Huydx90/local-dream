@@ -3,11 +3,14 @@ package io.github.xororz.localdream.audio
 import android.app.ActivityManager
 import android.content.Context
 import android.util.Log
+import io.github.xororz.localdream.BuildConfig
 import io.github.xororz.localdream.data.GenerationPreferences
 import io.github.xororz.localdream.data.Model
 import io.github.xororz.localdream.data.ModelStorage
 import io.github.xororz.localdream.service.AudioDownloadService
 import io.github.xororz.localdream.utils.Http
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -34,18 +37,22 @@ enum class AudioModelState { NOT_DOWNLOADED, DOWNLOADING, DOWNLOADED, LOADING, L
 
 /** What is known about a model right now. Files and engine decide it, never the UI. */
 data class AudioModelStatus(
+    // The variant in use, or the one a download would get.
     val spec: AudioModelSpec,
     val state: AudioModelState,
     // Also true for a model whose files are complete but that failed to load.
     val downloaded: Boolean,
-    val downloadedBytes: Long = if (downloaded) spec.totalBytes else 0L,
+    val downloadedBytes: Long = if (downloaded) spec.downloadBytes else 0L,
     val error: String? = null,
+    // A better variant that could be downloaded beside [spec].
+    val upgrade: AudioModelSpec? = null,
 ) {
     val loaded: Boolean get() = state == AudioModelState.LOADED
     val canDownload: Boolean
         get() = !downloaded && (state == AudioModelState.NOT_DOWNLOADED || state == AudioModelState.ERROR)
     val canLoad: Boolean
         get() = downloaded && (state == AudioModelState.DOWNLOADED || state == AudioModelState.ERROR)
+    val canUpgrade: Boolean get() = canLoad && upgrade != null
     val canDelete: Boolean
         get() = canLoad || state == AudioModelState.ERROR
 }
@@ -58,6 +65,10 @@ data class AudioModelStatus(
  * so a transcription and a synthesis run at the same time, and loading or
  * unloading one never touches the other. Requests for the same engine run one
  * after another, up to [MAX_PENDING] of them.
+ *
+ * Specs with the same id are variants of one model, the preferred one first
+ * and the one that runs everywhere last. Clients see one model; the registry
+ * takes the first variant that works.
  */
 class AudioRuntimeRegistry(
     private val storage: AudioModelStorage,
@@ -70,13 +81,15 @@ class AudioRuntimeRegistry(
     private val onDownloadStarted: () -> Unit = {},
     private val log: (String) -> Unit = {},
     private val queueTimeoutMs: Long = QUEUE_TIMEOUT_MS,
+    private val npuGuard: NpuGuard? = null,
     specs: List<AudioModelSpec> = AudioModels.ALL,
 ) {
-    private val slots = specs.map { spec ->
-        Slot(spec, if (spec.type == AudioModelType.ASR) asr else tts)
+    private val slots = specs.groupBy { it.id }.values.map { variants ->
+        Slot(variants, if (variants.first().type == AudioModelType.ASR) asr else tts)
     }
 
-    val specs: List<AudioModelSpec> = specs
+    /** One per model: the variant in use now. */
+    val specs: List<AudioModelSpec> get() = slots.map { it.status.value.spec }
     val voices: List<String> get() = tts.voices
     val asrLanguage: String get() = asr.language
 
@@ -101,8 +114,11 @@ class AudioRuntimeRegistry(
     /** Looks at the disk again, for files that changed behind the app's back. */
     fun refresh() = slots.forEach { it.refresh() }
 
-    /** Starts a download, or does nothing if one is running or the model is there. */
-    fun download(id: String, thenLoad: Boolean = false) = slot(id).download(thenLoad)
+    /**
+     * Starts a download, or does nothing if one is running or the model is
+     * there. With [upgrade] a better variant is fetched even then.
+     */
+    fun download(id: String, thenLoad: Boolean = false, upgrade: Boolean = false) = slot(id).download(thenLoad, upgrade)
 
     fun cancelDownload(id: String) = slot(id).cancelDownload()
 
@@ -137,12 +153,17 @@ class AudioRuntimeRegistry(
         currentCoroutineContext().ensureActive()
     }
 
-    private fun slot(id: String): Slot = slots.firstOrNull { it.spec.id == id }
+    private fun slot(id: String): Slot = slots.firstOrNull { it.id == id }
         ?: throw AudioException(AudioError.MODEL_NOT_FOUND, "There is no such audio model. See GET /models.")
 
-    private fun slot(type: AudioModelType): Slot = slots.first { it.spec.type == type }
+    private fun slot(type: AudioModelType): Slot = slots.first { it.type == type }
 
-    private inner class Slot(val spec: AudioModelSpec, private val runtime: AudioRuntime) {
+    private inner class Slot(private val variants: List<AudioModelSpec>, private val runtime: AudioRuntime) {
+        val id = variants.first().id
+        val type = variants.first().type
+
+        // Did not start here; not tried again until the app restarts.
+        private val failed = ConcurrentHashMap.newKeySet<AudioModelSpec>()
         val status = MutableStateFlow(onDisk())
 
         // Guards every change of state; held only for moments.
@@ -156,15 +177,21 @@ class AudioRuntimeRegistry(
 
         // The engine's own thread, let go while nothing needs it.
         private val dispatcher = Executors.newCachedThreadPool { task ->
-            Thread(null, task, "audio-${spec.id}", ENGINE_STACK_BYTES).apply { isDaemon = true }
+            Thread(null, task, "audio-$id", ENGINE_STACK_BYTES).apply { isDaemon = true }
         }.asCoroutineDispatcher()
 
+        private fun usable() = variants.filter {
+            it === variants.last() || (it !in failed && (!it.npu || npuGuard?.allows() != false))
+        }
+
         private fun onDisk(): AudioModelStatus {
-            val downloaded = storage.isDownloaded(spec)
+            val usable = usable()
+            val have = usable.firstOrNull { storage.isDownloaded(it) }
             return AudioModelStatus(
-                spec,
-                if (downloaded) AudioModelState.DOWNLOADED else AudioModelState.NOT_DOWNLOADED,
-                downloaded,
+                have ?: usable.first(),
+                if (have != null) AudioModelState.DOWNLOADED else AudioModelState.NOT_DOWNLOADED,
+                downloaded = have != null,
+                upgrade = usable.first().takeIf { have != null && it != have },
             )
         }
 
@@ -180,16 +207,21 @@ class AudioRuntimeRegistry(
             }
         }
 
-        fun download(thenLoad: Boolean) {
+        fun download(thenLoad: Boolean, upgrade: Boolean) {
             var started = false
             var ready = false
             unlessMoving {
                 synchronized(lock) {
                     refresh()
                     val now = status.value
-                    if (now.canDownload) {
-                        status.value = AudioModelStatus(spec, AudioModelState.DOWNLOADING, downloaded = false)
-                        download = scope.launch(start = CoroutineStart.LAZY) { runDownload(thenLoad) }
+                    val target = when {
+                        now.canDownload -> usable().first()
+                        upgrade && now.canUpgrade -> now.upgrade
+                        else -> null
+                    }
+                    if (target != null) {
+                        status.value = AudioModelStatus(target, AudioModelState.DOWNLOADING, downloaded = false)
+                        download = scope.launch(start = CoroutineStart.LAZY) { runDownload(target, thenLoad) }
                         started = true
                     } else {
                         ready = now.canLoad
@@ -204,25 +236,21 @@ class AudioRuntimeRegistry(
             }
         }
 
-        private suspend fun runDownload(thenLoad: Boolean) {
+        private suspend fun runDownload(spec: AudioModelSpec, thenLoad: Boolean) {
             val start = System.nanoTime()
             val result = try {
                 storage.download(spec) { bytes ->
                     status.value = status.value.copy(downloadedBytes = bytes)
                 }
-                log("${spec.id}: downloaded ${spec.totalBytes shr 20} MB in ${millisSince(start)} ms")
+                log("${spec.folder}: downloaded ${spec.downloadBytes shr 20} MB in ${millisSince(start)} ms")
                 onDisk()
             } catch (_: CancellationException) {
-                log("${spec.id}: download cancelled")
+                log("${spec.folder}: download cancelled")
                 onDisk()
             } catch (e: Exception) {
-                log("${spec.id}: download failed: $e")
-                AudioModelStatus(
-                    spec,
-                    AudioModelState.ERROR,
-                    downloaded = false,
-                    error = e.message ?: e.javaClass.simpleName,
-                )
+                log("${spec.folder}: download failed: $e")
+                // Another variant may still be there and can be loaded.
+                onDisk().copy(state = AudioModelState.ERROR, error = e.message ?: e.javaClass.simpleName)
             }
             synchronized(lock) {
                 download = null
@@ -254,7 +282,7 @@ class AudioRuntimeRegistry(
 
                         else -> throw AudioException(
                             AudioError.MODEL_NOT_DOWNLOADED,
-                            "The model '${spec.id}' is not downloaded.",
+                            "The model '$id' is not downloaded.",
                         )
                     }
                 }
@@ -263,6 +291,40 @@ class AudioRuntimeRegistry(
         }
 
         private suspend fun runLoad() {
+            var loaded: AudioModelSpec? = null
+            var failure: Throwable? = null
+            for (spec in usable().filter { storage.isDownloaded(it) }) {
+                failure = tryLoad(spec)
+                if (failure == null) loaded = spec
+                // An AudioException, such as too little memory, says nothing against the variant.
+                if (failure == null || failure is AudioException) break
+                if (spec !== variants.last()) failed += spec
+            }
+            val disk = onDisk()
+            synchronized(lock) {
+                transition = null
+                status.value = when {
+                    loaded != null -> AudioModelStatus(loaded, AudioModelState.LOADED, downloaded = true)
+
+                    failure == null -> disk
+
+                    else -> disk.copy(
+                        state = AudioModelState.ERROR,
+                        error = listOfNotNull(
+                            "The NPU version does not work here, get the CPU version.".takeIf { !disk.downloaded && failed.isNotEmpty() },
+                            failure.message ?: failure.javaClass.simpleName,
+                        ).joinToString(" "),
+                    )
+                }
+            }
+            if (loaded == null) {
+                throw failure as? AudioException
+                    ?: AudioException(AudioError.SERVICE_UNAVAILABLE, "The model could not be loaded.", cause = failure)
+            }
+        }
+
+        /** Null if [spec] is loaded now, or what went wrong. */
+        private suspend fun tryLoad(spec: AudioModelSpec): Throwable? {
             val start = System.nanoTime()
             val before = availableMemory()
             val failure = locked {
@@ -270,11 +332,17 @@ class AudioRuntimeRegistry(
                     if (before < spec.requiredMemoryBytes) {
                         throw AudioException(
                             AudioError.SERVICE_UNAVAILABLE,
-                            "Not enough free memory: '${spec.id}' needs ${spec.requiredMemoryBytes shr 20} MB, " +
+                            "Not enough free memory: '$id' needs ${spec.requiredMemoryBytes shr 20} MB, " +
                                 "${before shr 20} MB is free.",
                         )
                     }
-                    runtime.load(storage.directory(spec))
+                    val guard = npuGuard?.takeIf { spec.npu }
+                    guard?.starting()
+                    try {
+                        runtime.load(storage.directory(spec))
+                    } finally {
+                        guard?.finished()
+                    }
                     null
                 } catch (e: Throwable) {
                     // Also Errors: a missing native library or no memory must
@@ -285,23 +353,11 @@ class AudioRuntimeRegistry(
             }
             if (failure == null) {
                 val used = (before - availableMemory()) shr 20
-                log("${spec.id}: loaded in ${millisSince(start)} ms, about $used MB")
+                log("${spec.folder}: loaded in ${millisSince(start)} ms, about $used MB")
             } else {
-                log("${spec.id}: load failed: $failure")
+                log("${spec.folder}: load failed: $failure")
             }
-            synchronized(lock) {
-                transition = null
-                status.value = AudioModelStatus(
-                    spec,
-                    if (failure == null) AudioModelState.LOADED else AudioModelState.ERROR,
-                    downloaded = storage.isDownloaded(spec),
-                    error = failure?.let { it.message ?: it.javaClass.simpleName },
-                )
-            }
-            if (failure != null) {
-                throw failure as? AudioException
-                    ?: AudioException(AudioError.SERVICE_UNAVAILABLE, "The model could not be loaded.", cause = failure)
-            }
+            return failure
         }
 
         fun unload(): Deferred<Unit> = synchronized(lock) {
@@ -323,8 +379,8 @@ class AudioRuntimeRegistry(
         private suspend fun runUnload() {
             // Waits for the running request; those queued behind it are
             // refused as they find the state changed.
-            locked { runCatching { runtime.release() }.onFailure { log("${spec.id}: release failed: $it") } }
-            log("${spec.id}: unloaded")
+            locked { runCatching { runtime.release() }.onFailure { log("$id: release failed: $it") } }
+            log("$id: unloaded")
             synchronized(lock) {
                 transition = null
                 status.value = onDisk()
@@ -339,7 +395,7 @@ class AudioRuntimeRegistry(
                         throw busy("The model is in use. Unload it first.")
                     }
                     try {
-                        storage.delete(spec)
+                        variants.forEach { storage.delete(it) }
                     } finally {
                         status.value = onDisk()
                     }
@@ -350,7 +406,7 @@ class AudioRuntimeRegistry(
         suspend fun <T> admit(block: suspend () -> T): T {
             synchronized(lock) {
                 requireLoaded()
-                if (pending >= MAX_PENDING) throw busy("Too many requests are waiting for '${spec.id}'.")
+                if (pending >= MAX_PENDING) throw busy("Too many requests are waiting for '$id'.")
                 pending++
             }
             try {
@@ -367,7 +423,7 @@ class AudioRuntimeRegistry(
                 held = true
             }
             // The flag, not the result: the lock may be taken just as time runs out.
-            if (!held) throw busy("'${spec.id}' is still working on earlier requests.")
+            if (!held) throw busy("'$id' is still working on earlier requests.")
             try {
                 synchronized(lock) { requireLoaded() }
                 val start = System.nanoTime()
@@ -377,11 +433,11 @@ class AudioRuntimeRegistry(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Throwable) {
-                        log("${spec.id}: $what failed: $e")
+                        log("$id: $what failed: $e")
                         throw AudioException(AudioError.INFERENCE_ERROR, "The model failed on this request.", cause = e)
                     }
                 }
-                log("${spec.id}: $what took ${millisSince(start)} ms, ${availableMemory() shr 20} MB free")
+                log("$id: $what took ${millisSince(start)} ms, ${availableMemory() shr 20} MB free")
                 return result
             } finally {
                 engine.unlock()
@@ -399,7 +455,7 @@ class AudioRuntimeRegistry(
 
         private fun requireLoaded() {
             if (status.value.state != AudioModelState.LOADED) {
-                throw AudioException(AudioError.MODEL_NOT_LOADED, "The model '${spec.id}' is not loaded.")
+                throw AudioException(AudioError.MODEL_NOT_LOADED, "The model '$id' is not loaded.")
             }
         }
     }
@@ -431,6 +487,7 @@ class AudioRuntimeRegistry(
 
         private fun create(app: Context): AudioRuntimeRegistry {
             val preferences = GenerationPreferences(app)
+            val npu = AudioNpu.libraryDir(app)
             val activityManager = app.getSystemService(ActivityManager::class.java)
             return AudioRuntimeRegistry(
                 storage = AudioModelStorage(
@@ -438,7 +495,7 @@ class AudioRuntimeRegistry(
                     baseUrl = { preferences.getBaseUrl() },
                     modelsDir = { Model.getModelsDir(app) },
                 ),
-                asr = ParakeetRuntime(),
+                asr = ParakeetRuntime(npuLibraryDir = npu),
                 tts = KokoroRuntime(),
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
                 unlessMoving = { ModelStorage.unlessMoving(it) },
@@ -447,6 +504,8 @@ class AudioRuntimeRegistry(
                 },
                 onDownloadStarted = { AudioDownloadService.start(app) },
                 log = { Log.i(TAG, it) },
+                npuGuard = NpuGuard(File(app.filesDir, "audio_npu_starting"), BuildConfig.VERSION_CODE),
+                specs = AudioModels.forDevice(npu = npu != null),
             )
         }
     }

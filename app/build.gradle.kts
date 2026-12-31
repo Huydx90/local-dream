@@ -34,13 +34,16 @@ android {
         minSdk = 28
 //        minSdk = 31
         targetSdk = 37
-        versionCode = 77
+        versionCode = 78
         versionName = "3.0.0-alpha.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
+        // Speech recognition on the NPU needs the libraries of tools/sherpa-onnx-qnn/build.sh.
+        // Without them the app is complete, but for the CPU only.
+        buildConfigField("boolean", "AUDIO_NPU", "${file("src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so").exists()}")
         ndk {
             //noinspection ChromeOsAbiSupport
             abiFilters += "arm64-v8a"
@@ -95,6 +98,9 @@ android {
             // C and C++ APIs of sherpa-onnx; the app uses the JNI one.
             excludes += "**/libsherpa-onnx-c-api.so"
             excludes += "**/libsherpa-onnx-cxx-api.so"
+            // The build of tools/sherpa-onnx-qnn, if there is one, goes before that of the dependency.
+            pickFirsts += "**/libsherpa-onnx-jni.so"
+            keepDebugSymbols += "**/libQnnHtpV79Skel.so"
         }
     }
     testOptions {
@@ -163,6 +169,8 @@ dependencies {
 
     // Speech engines for the audio models.
     implementation(libs.sherpa.onnx)
+    // Models that are published as a tar.bz2.
+    implementation(libs.commons.compress)
     implementation(libs.ktor.server.cio)
 
     testImplementation(libs.junit)

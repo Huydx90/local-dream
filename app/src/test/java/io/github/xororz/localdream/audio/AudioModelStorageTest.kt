@@ -151,4 +151,76 @@ class AudioModelStorageTest {
         assertTrue(ModelRepository.isReservedModelId("Audio", ignoreCase = true))
         assertFalse(ModelRepository.isReservedModelId("audio2"))
     }
+
+    private fun half(name: String) = MockResponse().setBody(Buffer().write(CONTENTS.getValue(name)))
+        .setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
+
+    @Test
+    fun goesOnFromWhereABrokenDownloadStopped() = runBlocking {
+        files.answer = { if (it == "model.onnx") half(it) else null }
+        registry.download("parakeet")
+        registry.awaitState("parakeet", AudioModelState.ERROR)
+        val part = File(models, "audio/.staging/parakeet/model.onnx.part")
+        val have = part.length().toInt()
+        assertTrue("$have", have in 1 until CONTENTS.getValue("model.onnx").size)
+
+        val whole = CONTENTS.getValue("model.onnx")
+        files.answer = {
+            if (it == "model.onnx") {
+                MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes $have-${whole.size - 1}/${whole.size}")
+                    .setBody(Buffer().write(whole, have, whole.size - have))
+            } else {
+                null
+            }
+        }
+        registry.download("parakeet")
+        registry.awaitState("parakeet", AudioModelState.DOWNLOADED)
+        assertTrue("bytes=$have-" in files.ranges)
+        assertArrayEquals(whole, File(models, "audio/${FAKE_ASR.folder}/model.onnx").readBytes())
+        assertEquals(emptyList<String>(), leftovers())
+    }
+
+    @Test
+    fun startsAgainWhenTheServerIgnoresTheRange() = runBlocking {
+        files.answer = { if (it == "model.onnx") half(it) else null }
+        registry.download("parakeet")
+        registry.awaitState("parakeet", AudioModelState.ERROR)
+        files.answer = { null }
+        registry.download("parakeet")
+        registry.awaitState("parakeet", AudioModelState.DOWNLOADED)
+        assertArrayEquals(
+            CONTENTS.getValue("model.onnx"),
+            File(models, "audio/${FAKE_ASR.folder}/model.onnx").readBytes(),
+        )
+    }
+
+    private fun npu(spec: AudioModelSpec = FAKE_NPU) = spec.copy(archive = spec.archive!!.copy(url = server.url("/npu.tar.bz2").toString()))
+
+    @Test
+    fun unpacksOnlyTheFilesItKnowsFromAnArchive() = runBlocking {
+        val registry = fakeRegistry(models, specs = listOf(npu(), FAKE_ASR, FAKE_TTS))
+        registry.download("parakeet")
+        val status = registry.awaitState("parakeet", AudioModelState.DOWNLOADED)
+        assertTrue(status.spec.npu)
+        assertEquals(ARCHIVE_BYTES.size.toLong(), status.downloadedBytes)
+        val all = models.walkTopDown().filter { it.isFile }.map { it.relativeTo(models).path }.toSet()
+        assertEquals(CONTENTS.keys.map { "audio/asr/parakeet-npu/$it" }.toSet(), all)
+        CONTENTS.forEach { (path, data) ->
+            assertArrayEquals(data, File(models, "audio/asr/parakeet-npu/$path").readBytes())
+        }
+    }
+
+    @Test
+    fun refusesAnArchiveThatLacksAFileOrHoldsAnotherVersion() = runBlocking {
+        val lacks = npu().let { it.copy(files = it.files + fakeFile("more.bin", ByteArray(3))) }
+        val other = npu().let { it.copy(files = it.files.drop(1) + it.files[0].copy(sha256 = "0".repeat(64))) }
+        for (spec in listOf(lacks, other)) {
+            val registry = fakeRegistry(models, specs = listOf(spec, FAKE_ASR, FAKE_TTS))
+            registry.download("parakeet")
+            assertFalse(registry.awaitState("parakeet", AudioModelState.ERROR).downloaded)
+            assertFalse(File(models, "audio/asr/parakeet-npu").exists())
+            registry.delete("parakeet")
+        }
+    }
 }

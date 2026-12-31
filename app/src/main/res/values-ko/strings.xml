@@ -573,6 +573,8 @@
     <string name="audio_state_error">오류</string>
     <string name="audio_progress">%1$s / %2$s</string>
     <string name="audio_download_and_load">다운로드 후 로드</string>
+    <string name="audio_unpacking">압축 푸는 중…</string>
+    <string name="audio_get_npu">NPU 버전 다운로드(%1$s)</string>
     <string name="audio_cancel_download">다운로드 취소</string>
     <string name="audio_retry">다시 시도</string>
     <string name="audio_load">로드</string>

@@ -123,7 +123,18 @@ curl http://<IP>:8082/tts/synthesize -d '{"text":"Hello there."}' -o out.wav
 - Yêu cầu thứ 5 bị từ chối ngay (`MODEL_BUSY` hoặc `*_busy`) kèm header `Retry-After`.
 - Client ngắt kết nối thì yêu cầu của nó bị hủy.
 
-## 5. Trang thử và kiểm thử
+## 5. NPU trên Galaxy S25 Ultra (Snapdragon 8 Elite, SM8750)
+
+- Trên chip này app ưu tiên tải và dùng bản **Parakeet v2 cho NPU** (tải 418 MB, chiếm 609 MB sau khi giải nén). Máy khác dùng bản CPU như trước. API không đổi: tên model vẫn là `parakeet`.
+- Đã có bản CPU thì app vẫn dùng được ngay; tab Audio Model có thêm nút tải bản NPU. `POST /models/parakeet/download` không tự tải thêm bản NPU trong trường hợp này.
+- NPU không khởi động được thì app dùng bản CPU nếu đã tải, chưa tải thì báo để tải. Nếu driver làm app dừng đột ngột 2 lần khi nạp, app ngừng thử NPU cho tới lần cập nhật sau.
+- Tạo ảnh cũng dùng NPU, nên hai việc chạy cùng lúc có thể làm nhau chậm lại.
+- Kokoro chạy CPU: chưa có bản Kokoro cho NPU Snapdragon.
+- Xóa model sẽ xóa cả hai bản.
+
+Muốn APK có phần NPU, chạy `tools/sherpa-onnx-qnn/build.sh` trước khi build app. Bỏ qua bước này thì app chỉ có bản CPU.
+
+## 6. Trang thử và kiểm thử
 
 Mở [api_test.html](api_test.html) bằng trình duyệt trên máy tính cùng mạng. Tab **Âm thanh** thử từng chức năng của cả hai nhóm API; tab **Kiểm tra tất cả** chạy lần lượt mọi API và báo kết quả.
 
@@ -131,6 +142,6 @@ Mở [api_test.html](api_test.html) bằng trình duyệt trên máy tính cùng
 - Biến môi trường `LOCALDREAM_AUDIO_MODELS` trỏ tới thư mục model (cấu trúc giống `models/audio` trong app). Không có biến này thì test tự bỏ qua.
 - Thư viện JNI của sherpa-onnx cho máy tính trong `app/src/test/jniLibs`.
 
-## 6. Giấy phép
+## 7. Giấy phép
 
 Xem `app/src/main/assets/licenses/audio`. sherpa-onnx có chứa espeak-ng (GPL-3.0), cần lưu ý khi phân phối lại APK.

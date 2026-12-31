@@ -22,7 +22,8 @@ object DitEngine {
     // generation (QCS/QCM8550 are the v73 8 Gen 2 die, e.g. in the AYN Thor).
     private val SOC_ALIASES = mapOf("QCS8550" to 8550, "QCM8550" to 8550)
 
-    private fun partNumber(): Int {
+    /** Of the Snapdragon in this device, such as 8750; 0 if it is none or not known. */
+    fun partNumber(): Int {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0
         val soc = Build.SOC_MODEL.uppercase()
         SOC_ALIASES[soc]?.let { return it }

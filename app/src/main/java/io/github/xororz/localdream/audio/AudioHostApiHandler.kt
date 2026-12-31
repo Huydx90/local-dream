@@ -57,7 +57,7 @@ class AudioHostApiHandler(
             .put("loaded", status.loaded)
             .put("state", status.state.name.lowercase())
             .put("downloaded_bytes", status.downloadedBytes)
-            .put("total_bytes", status.spec.totalBytes)
+            .put("total_bytes", status.spec.downloadBytes)
             .apply {
                 if (status.spec.type == AudioModelType.TTS) {
                     put("default_voice", defaultVoice())

@@ -44,6 +44,12 @@
         android:theme="@style/Theme.LocalDream"
         tools:targetApi="33">
 
+        <!-- The way to the NPU, for speech recognition inside the app's own
+             process. Not there on phones without a Snapdragon. -->
+        <uses-native-library
+            android:name="libcdsprpc.so"
+            android:required="false" />
+
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode"

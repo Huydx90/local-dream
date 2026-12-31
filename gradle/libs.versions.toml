@@ -24,7 +24,8 @@ paging = "3.3.6"
 ksp = "2.3.8"
 ktlint-gradle = "14.2.0"
 detekt = "1.23.7"
-sherpa-onnx = "v1.12.21"
+sherpa-onnx = "v1.13.8"
+commons-compress = "1.28.0"
 ktor = "3.4.3"
 robolectric = "4.18.1"
 
@@ -62,7 +63,8 @@ androidx-room-paging = { group = "androidx.room", name = "room-paging", version.
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 androidx-paging-runtime = { group = "androidx.paging", name = "paging-runtime", version.ref = "paging" }
 androidx-paging-compose = { group = "androidx.paging", name = "paging-compose", version.ref = "paging" }
-sherpa-onnx = { module = "com.github.k2-fsa:sherpa-onnx", version.ref = "sherpa-onnx" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commons-compress" }
+sherpa-onnx = { module = "com.github.k2-fsa.sherpa-onnx:sherpa-onnx", version.ref = "sherpa-onnx" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
 ktor-server-cio = { module = "io.ktor:ktor-server-cio", version.ref = "ktor" }

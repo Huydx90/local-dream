@@ -2,6 +2,8 @@ Audio models and engines used by Local Dream
 
 Apache License 2.0 (APACHE-2.0.txt)
   sherpa-onnx           Copyright Xiaomi Corporation and contributors
+                        (modified, see tools/sherpa-onnx-qnn/local-dream.patch)
+  Commons Compress      Copyright The Apache Software Foundation
   Ktor                  Copyright JetBrains s.r.o. and contributors
   Edge Gallery          Copyright Google LLC (parts of the OpenAI routes)
   Kokoro 82M            hexgrad (downloaded on request)
@@ -14,3 +16,4 @@ GNU General Public License v3.0 or later
 
 Creative Commons Attribution 4.0
   Parakeet TDT 0.6B v2  NVIDIA (downloaded on request), converted to ONNX int8
+                        and to a QNN context binary

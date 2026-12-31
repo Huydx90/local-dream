@@ -6,6 +6,12 @@ enum class AudioModelType(val wireName: String) { ASR("asr"), TTS("tts") }
 data class AudioModelFile(val path: String, val size: Long, val sha256: String)
 
 /**
+ * One archive (tar.bz2) that holds the files of a model under [root], for
+ * models that are not published file by file.
+ */
+data class AudioModelArchive(val url: String, val size: Long, val sha256: String, val root: String)
+
+/**
  * A model the app can download and run. The file list is pinned to one
  * published revision, so what is downloaded is exactly what was tested and a
  * later upload to the same repository cannot change it.
@@ -27,17 +33,25 @@ data class AudioModelSpec(
     // Other names the OpenAI routes take: those the same models have in Edge
     // Gallery, so that its clients only need a new address.
     val aliases: List<String> = emptyList(),
+    val archive: AudioModelArchive? = null,
+    // Runs on the NPU of one kind of chip, see AudioNpu.
+    val npu: Boolean = false,
 ) {
+    /** Size on the device. */
     val totalBytes: Long = files.sumOf { it.size }
 
+    /** Size of the download. */
+    val downloadBytes: Long = archive?.size ?: totalBytes
+
     /** Folder under `models/audio/`. */
-    val folder: String = "${type.wireName}/$id"
+    val folder: String = "${type.wireName}/$id" + if (npu) "-npu" else ""
 
     fun url(baseUrl: String, file: AudioModelFile): String = "${baseUrl.trimEnd('/')}/$repository/resolve/$revision/${file.path}"
 }
 
 object AudioModels {
     private const val MB = 1024L * 1024
+    private const val PARAKEET_NPU_FOLDER = "sherpa-onnx-qnn-SM8750-binary-parakeet-tdt-0.6b-v2-20s-transducer"
 
     val PARAKEET = AudioModelSpec(
         id = "parakeet",
@@ -56,6 +70,35 @@ object AudioModels {
             AudioModelFile("decoder.int8.onnx", 7_257_753L, "4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41"),
             AudioModelFile("encoder.int8.onnx", 652_282_309L, "928beda4b0aeebed5f577a60d7047a798228073fc3d32782ed3e7526f5760353"),
             AudioModelFile("joiner.int8.onnx", 1_739_080L, "77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428"),
+            AudioModelFile("tokens.txt", 9_384L, "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d"),
+        ),
+    )
+
+    /**
+     * The same model compiled for the Hexagon NPU of the Snapdragon 8 Elite
+     * (SM8750). It hears 20 s at a time, as long as the pieces
+     * [PcmAudioCodec.split] makes. The checksum of the archive is the
+     * published one.
+     */
+    val PARAKEET_NPU_SM8750 = PARAKEET.copy(
+        format = "QNN context binary",
+        backend = "NPU · Snapdragon 8 Elite (SM8750)",
+        repository = "k2-fsa/sherpa-onnx",
+        revision = "asr-models-qnn-binary-2",
+        npu = true,
+        archive = AudioModelArchive(
+            url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models-qnn-binary-2/" +
+                "$PARAKEET_NPU_FOLDER.tar.bz2",
+            size = 438_382_229L,
+            sha256 = "0e6e0f834bec0b86e6231937a714e5bc7f7d927b2ccd77f4270255714761782c",
+            root = PARAKEET_NPU_FOLDER,
+        ),
+        // Not measured on a phone: the size of the files and room to work.
+        requiredMemoryBytes = 1000 * MB,
+        files = listOf(
+            AudioModelFile("decoder.bin", 14_540_800L, "306a7d9a7593556d8c3bca19641d0a36cc358c5e7f12865baf9a91cc1068b5c8"),
+            AudioModelFile("encoder.bin", 622_264_320L, "fa32d7bd70a7b5fc7efaad43b651590e11d318d7b8f2347b1315e4055eff13ab"),
+            AudioModelFile("joiner.bin", 1_826_816L, "915d20529223ac0c7d4ed46a552dcb5f4a745ccb75b6d58eb503698be6fdb28b"),
             AudioModelFile("tokens.txt", 9_384L, "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d"),
         ),
     )
@@ -99,4 +142,7 @@ object AudioModels {
     )
 
     val ALL = listOf(PARAKEET, KOKORO)
+
+    /** What to offer; of models with the same id the first one that works is used. */
+    fun forDevice(npu: Boolean): List<AudioModelSpec> = if (npu) listOf(PARAKEET_NPU_SM8750) + ALL else ALL
 }

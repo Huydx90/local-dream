@@ -1,0 +1,394 @@
+diff --git a/sherpa-onnx/csrc/macros.h b/sherpa-onnx/csrc/macros.h
+index d68c4c1..25af259 100644
+--- a/sherpa-onnx/csrc/macros.h
++++ b/sherpa-onnx/csrc/macros.h
+@@ -7,6 +7,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ 
++#include <stdexcept>
+ #include <utility>
+ #if __OHOS__
+ #include "hilog/log.h"
+@@ -51,11 +52,13 @@
+   } while (0)
+ #endif
+ 
+-#define SHERPA_ONNX_EXIT(code) \
+-  do {                         \
+-    fflush(stdout);            \
+-    fflush(stderr);            \
+-    _Exit(code);               \
++// Local Dream: throw instead of ending the process. The JNI functions turn it
++// into a Java exception, so the app can fall back to another model.
++#define SHERPA_ONNX_EXIT(code)                                          \
++  do {                                                                  \
++    fflush(stdout);                                                     \
++    fflush(stderr);                                                     \
++    throw std::runtime_error("sherpa-onnx failed, see the log above"); \
+   } while (0)
+ 
+ // Read an integer
+diff --git a/sherpa-onnx/csrc/qnn/offline-parakeet-tdt-model-qnn.cc b/sherpa-onnx/csrc/qnn/offline-parakeet-tdt-model-qnn.cc
+index bf706fd..e9f8c2e 100644
+--- a/sherpa-onnx/csrc/qnn/offline-parakeet-tdt-model-qnn.cc
++++ b/sherpa-onnx/csrc/qnn/offline-parakeet-tdt-model-qnn.cc
+@@ -141,6 +141,13 @@ class OfflineParakeetTdtModelQnn::Impl {
+     return joiner_->GetOutputTensorData(joiner_output_name_);
+   }
+ 
++  void SetWorking(bool on) const {
++    std::lock_guard<std::mutex> lock(mutex_);
++    encoder_backend_->SetHtpPerf(on);
++    decoder_backend_->SetHtpPerf(on);
++    joiner_backend_->SetHtpPerf(on);
++  }
++
+   int32_t SubsamplingFactor() const { return subsampling_factor_; }
+   int32_t EncoderDim() const { return encoder_out_dim_; }
+   int32_t FeatDim() const { return feat_dim_; }
+@@ -626,6 +633,10 @@ std::vector<float> OfflineParakeetTdtModelQnn::RunJoiner(
+   return impl_->RunJoiner(encoder_out, decoder_out);
+ }
+ 
++void OfflineParakeetTdtModelQnn::SetWorking(bool on) const {
++  impl_->SetWorking(on);
++}
++
+ int32_t OfflineParakeetTdtModelQnn::SubsamplingFactor() const {
+   return impl_->SubsamplingFactor();
+ }
+diff --git a/sherpa-onnx/csrc/qnn/offline-parakeet-tdt-model-qnn.h b/sherpa-onnx/csrc/qnn/offline-parakeet-tdt-model-qnn.h
+index f6d0259..f2cfc44 100644
+--- a/sherpa-onnx/csrc/qnn/offline-parakeet-tdt-model-qnn.h
++++ b/sherpa-onnx/csrc/qnn/offline-parakeet-tdt-model-qnn.h
+@@ -56,6 +56,9 @@ class OfflineParakeetTdtModelQnn {
+   std::vector<float> RunJoiner(const float *encoder_out,
+                                const std::vector<float> &decoder_out) const;
+ 
++  // Local Dream: brackets the work on one stream, see QnnBackend::SetHtpPerf.
++  void SetWorking(bool on) const;
++
+   int32_t SubsamplingFactor() const;
+   int32_t EncoderDim() const;
+   int32_t FeatDim() const;
+diff --git a/sherpa-onnx/csrc/qnn/offline-recognizer-parakeet-tdt-qnn-impl.h b/sherpa-onnx/csrc/qnn/offline-recognizer-parakeet-tdt-qnn-impl.h
+index a303892..ecd26bb 100644
+--- a/sherpa-onnx/csrc/qnn/offline-recognizer-parakeet-tdt-qnn-impl.h
++++ b/sherpa-onnx/csrc/qnn/offline-recognizer-parakeet-tdt-qnn-impl.h
+@@ -171,6 +171,14 @@ class OfflineRecognizerParakeetTdtQnnImpl : public OfflineRecognizerImpl {
+   }
+ 
+   OfflineTransducerDecoderResult DecodeStream(OfflineStream *s) const {
++    struct Working {
++      const OfflineParakeetTdtModelQnn *model;
++      explicit Working(const OfflineParakeetTdtModelQnn *m) : model(m) {
++        model->SetWorking(true);
++      }
++      ~Working() { model->SetWorking(false); }
++    } working(model_.get());
++
+     auto features = s->GetFrames();
+     auto encoder_out = model_->RunEncoder(std::move(features));
+     return GreedySearch(encoder_out);
+diff --git a/sherpa-onnx/csrc/qnn/qnn-backend.cc b/sherpa-onnx/csrc/qnn/qnn-backend.cc
+index b482acf..51001f5 100644
+--- a/sherpa-onnx/csrc/qnn/qnn-backend.cc
++++ b/sherpa-onnx/csrc/qnn/qnn-backend.cc
+@@ -13,6 +13,8 @@
+ #include <string>
+ #include <vector>
+ 
++#include "HTP/QnnHtpDevice.h"
++#include "HTP/QnnHtpPerfInfrastructure.h"
+ #include "QnnInterface.h"
+ #include "System/QnnSystemInterface.h"
+ #include "sherpa-onnx/csrc/qnn/macros.h"
+@@ -27,7 +29,8 @@ class QnnBackend::Impl {
+     if (!ok) {
+       SHERPA_ONNX_LOGE("Failed to init qnn interface from '%s'",
+                        backend_lib.c_str());
+-      return;
++      // Local Dream: callers do not check IsInitialized().
++      SHERPA_ONNX_EXIT(-1);
+     }
+ 
+     InitLog();
+@@ -40,22 +43,47 @@ class QnnBackend::Impl {
+   ~Impl() {
+     if (context_handle_) {
+       auto ret = qnn_interface_.contextFree(context_handle_, nullptr);
+-      SHERPA_ONNX_QNN_CHECK(ret, "Failed to call contextFree");
++      LogIfFailed(ret, "Failed to call contextFree");
+     }
+ 
++    SetHtpPerf(false);
++
+     if (device_handle_) {
+       auto ret = qnn_interface_.deviceFree(device_handle_);
+-      SHERPA_ONNX_QNN_CHECK(ret, "Failed to call deviceFree");
++      LogIfFailed(ret, "Failed to call deviceFree");
+     }
+ 
+     if (backend_handle_) {
+       auto ret = qnn_interface_.backendFree(backend_handle_);
+-      SHERPA_ONNX_QNN_CHECK(ret, "Failed to call backendFree");
++      LogIfFailed(ret, "Failed to call backendFree");
+     }
+ 
+     if (log_handle_) {
+       auto ret = qnn_interface_.logFree(log_handle_);
+-      SHERPA_ONNX_QNN_CHECK(ret, "Failed to call logFree");
++      LogIfFailed(ret, "Failed to call logFree");
++    }
++  }
++
++  void SetHtpPerf(bool on) {
++    if (on) {
++      if (!htp_perf_infra_) InitHtpPerfMode();
++      return;
++    }
++    if (htp_perf_infra_ && htp_power_config_id_ != 0) {
++      auto ret = htp_perf_infra_->destroyPowerConfigId(htp_power_config_id_);
++      if (ret != QNN_SUCCESS) {
++        SHERPA_ONNX_LOGE("destroyPowerConfigId failed: %d",
++                         static_cast<int>(ret));
++      }
++    }
++    htp_perf_infra_ = nullptr;
++    htp_power_config_id_ = 0;
++  }
++
++  // Local Dream: a destructor must not throw.
++  static void LogIfFailed(Qnn_ErrorHandle_t ret, const char *msg) {
++    if (ret != QNN_SUCCESS) {
++      SHERPA_ONNX_LOGE("%s: %d", msg, static_cast<int32_t>(ret));
+     }
+   }
+ 
+@@ -87,6 +115,87 @@ class QnnBackend::Impl {
+   bool IsInitialized() const { return is_initialized_; }
+ 
+  private:
++  // Local Dream: from sherpa-onnx 2.0.4.
++  //
++  // Pin the HTP (NPU DSP) to max clocks until SetHtpPerf(false).
++  //
++  // - DCVS v3 with DCVS disabled, PERFORMANCE_MODE, all voltage corners
++  //   pinned to MAX_VOLTAGE_CORNER.
++  //
++  // - RPC polling kept hot so autoregressive decoders don't pay the
++  //   wake-up cost on every step.
++  //
++  // Pattern referenced from:
++  // https://docs.qualcomm.com/nav/home/htp_backend.html?product=924033590759186372
++  void InitHtpPerfMode() {
++    QnnDevice_Infrastructure_t device_infra = nullptr;
++    auto ret = qnn_interface_.deviceGetInfrastructure(&device_infra);
++    if (ret != QNN_SUCCESS || device_infra == nullptr) {
++      SHERPA_ONNX_LOGE(
++          "deviceGetInfrastructure failed (%d): skipping HTP perf config. "
++          "HTP will run at default clocks.",
++          static_cast<int>(ret));
++      return;
++    }
++
++    auto *htp_infra =
++        static_cast<QnnHtpDevice_Infrastructure_t *>(device_infra);
++    htp_perf_infra_ = &htp_infra->perfInfra;
++
++    ret = htp_perf_infra_->createPowerConfigId(/*deviceId=*/0, /*coreId=*/0,
++                                               &htp_power_config_id_);
++    if (ret != QNN_SUCCESS) {
++      SHERPA_ONNX_LOGE("createPowerConfigId failed: %d",
++                       static_cast<int>(ret));
++      htp_perf_infra_ = nullptr;
++      return;
++    }
++
++    QnnHtpPerfInfrastructure_PowerConfig_t dcvs{};
++    dcvs.option = QNN_HTP_PERF_INFRASTRUCTURE_POWER_CONFIGOPTION_DCVS_V3;
++    dcvs.dcvsV3Config.contextId = htp_power_config_id_;
++    dcvs.dcvsV3Config.setDcvsEnable = 1;
++    dcvs.dcvsV3Config.dcvsEnable = 0;
++    dcvs.dcvsV3Config.powerMode =
++        QNN_HTP_PERF_INFRASTRUCTURE_POWERMODE_PERFORMANCE_MODE;
++    dcvs.dcvsV3Config.setSleepLatency = 1;
++    dcvs.dcvsV3Config.sleepLatency = 40;
++    dcvs.dcvsV3Config.setBusParams = 1;
++    dcvs.dcvsV3Config.setCoreParams = 1;
++    dcvs.dcvsV3Config.busVoltageCornerMin =
++        DCVS_VOLTAGE_VCORNER_MAX_VOLTAGE_CORNER;
++    dcvs.dcvsV3Config.busVoltageCornerTarget =
++        DCVS_VOLTAGE_VCORNER_MAX_VOLTAGE_CORNER;
++    dcvs.dcvsV3Config.busVoltageCornerMax =
++        DCVS_VOLTAGE_VCORNER_MAX_VOLTAGE_CORNER;
++    dcvs.dcvsV3Config.coreVoltageCornerMin =
++        DCVS_VOLTAGE_VCORNER_MAX_VOLTAGE_CORNER;
++    dcvs.dcvsV3Config.coreVoltageCornerTarget =
++        DCVS_VOLTAGE_VCORNER_MAX_VOLTAGE_CORNER;
++    dcvs.dcvsV3Config.coreVoltageCornerMax =
++        DCVS_VOLTAGE_VCORNER_MAX_VOLTAGE_CORNER;
++
++    QnnHtpPerfInfrastructure_PowerConfig_t rpc_polling_time{};
++    rpc_polling_time.option =
++        QNN_HTP_PERF_INFRASTRUCTURE_POWER_CONFIGOPTION_RPC_POLLING_TIME;
++    rpc_polling_time.rpcPollingTimeConfig = 9999;  // microseconds
++
++    QnnHtpPerfInfrastructure_PowerConfig_t rpc_control_latency{};
++    rpc_control_latency.option =
++        QNN_HTP_PERF_INFRASTRUCTURE_POWER_CONFIGOPTION_RPC_CONTROL_LATENCY;
++    rpc_control_latency.rpcControlLatencyConfig = 100;  // microseconds
++
++    const QnnHtpPerfInfrastructure_PowerConfig_t *configs[] = {
++        &dcvs, &rpc_polling_time, &rpc_control_latency, nullptr};
++    ret = htp_perf_infra_->setPowerConfig(htp_power_config_id_, configs);
++    if (ret != QNN_SUCCESS) {
++      SHERPA_ONNX_LOGE("setPowerConfig failed: %d", static_cast<int>(ret));
++    } else if (debug_) {
++      SHERPA_ONNX_LOGE(
++          "HTP perf: PERFORMANCE_MODE, DCVS disabled, max voltage corner");
++    }
++  }
++
+   bool InitQnnInterface(const std::string &backend_lib) {
+     backend_lib_handle_ = std::unique_ptr<void, decltype(&dlclose)>(
+         dlopen(backend_lib.c_str(), RTLD_NOW | RTLD_LOCAL), &dlclose);
+@@ -218,6 +327,10 @@ class QnnBackend::Impl {
+   Qnn_DeviceHandle_t device_handle_ = nullptr;
+ 
+   Qnn_ContextHandle_t context_handle_ = nullptr;
++
++  // Local Dream
++  QnnHtpDevice_PerfInfrastructure_t *htp_perf_infra_ = nullptr;
++  uint32_t htp_power_config_id_ = 0;
+   const QnnContext_Config_t **context_config_ = nullptr;
+   bool is_initialized_ = false;
+ };
+@@ -255,4 +368,6 @@ QnnLog_Level_t QnnBackend::LogLevel() const { return impl_->LogLevel(); }
+ 
+ bool QnnBackend::IsInitialized() const { return impl_->IsInitialized(); }
+ 
++void QnnBackend::SetHtpPerf(bool on) const { impl_->SetHtpPerf(on); }
++
+ }  // namespace sherpa_onnx
+diff --git a/sherpa-onnx/csrc/qnn/qnn-backend.h b/sherpa-onnx/csrc/qnn/qnn-backend.h
+index 07a236a..1925acb 100644
+--- a/sherpa-onnx/csrc/qnn/qnn-backend.h
++++ b/sherpa-onnx/csrc/qnn/qnn-backend.h
+@@ -26,6 +26,10 @@ class QnnBackend {
+   QnnLog_Level_t LogLevel() const;
+   bool IsInitialized() const;
+ 
++  // Local Dream: asks for the highest clocks only while there is work, instead
++  // of for as long as the model is loaded. Not thread safe.
++  void SetHtpPerf(bool on) const;
++
+  private:
+   class Impl;
+   std::unique_ptr<Impl> impl_;
+diff --git a/sherpa-onnx/csrc/qnn/qnn-model.cc b/sherpa-onnx/csrc/qnn/qnn-model.cc
+index b008913..4efcee9 100644
+--- a/sherpa-onnx/csrc/qnn/qnn-model.cc
++++ b/sherpa-onnx/csrc/qnn/qnn-model.cc
+@@ -5,6 +5,10 @@
+ #include "sherpa-onnx/csrc/qnn/qnn-model.h"
+ 
+ #include <dlfcn.h>
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <unistd.h>
+ 
+ #include <cstdint>
+ #include <fstream>
+@@ -21,6 +25,41 @@
+ 
+ namespace sherpa_onnx {
+ 
++namespace {
++
++// Local Dream: a private, writable mapping, as QNN takes a non-const pointer.
++class MappedFile {
++ public:
++  explicit MappedFile(const std::string &filename) {
++    int fd = open(filename.c_str(), O_RDONLY | O_CLOEXEC);
++    if (fd < 0) return;
++    struct stat st = {};
++    if (fstat(fd, &st) == 0 && st.st_size > 0) {
++      void *p = mmap(nullptr, st.st_size, PROT_READ | PROT_WRITE, MAP_PRIVATE,
++                     fd, 0);
++      if (p != MAP_FAILED) {
++        data_ = p;
++        size_ = st.st_size;
++      }
++    }
++    close(fd);
++  }
++  ~MappedFile() {
++    if (data_) munmap(data_, size_);
++  }
++  MappedFile(const MappedFile &) = delete;
++  MappedFile &operator=(const MappedFile &) = delete;
++
++  void *data() const { return data_; }
++  size_t size() const { return size_; }
++
++ private:
++  void *data_ = nullptr;
++  size_t size_ = 0;
++};
++
++}  // namespace
++
+ class QnnModel::Impl {
+  public:
+   Impl(const std::string &model_so, const QnnBackend *backend, bool debug)
+@@ -48,7 +87,9 @@ class QnnModel::Impl {
+       : debug_(debug), backend_(backend) {
+     bool ok = LoadSystemLib(binary_context_file, system_lib);
+     if (!ok) {
+-      return;
++      // Local Dream: callers do not check IsInitialized().
++      SHERPA_ONNX_LOGE("Failed to load '%s'", binary_context_file.c_str());
++      SHERPA_ONNX_EXIT(-1);
+     }
+ 
+     PostInit();
+@@ -118,8 +159,13 @@ class QnnModel::Impl {
+     }
+ 
+     // read file into a buffer
+-    auto char_buffer = ReadFile(binary_context_file);
+-    std::vector<uint8_t> buffer(char_buffer.begin(), char_buffer.end());
++    // Local Dream: mapped, not read. Two copies of a 600 MB file on the heap
++    // would be too much beside an image model.
++    MappedFile buffer(binary_context_file);
++    if (!buffer.data()) {
++      SHERPA_ONNX_LOGE("Failed to map '%s'", binary_context_file.c_str());
++      return false;
++    }
+ 
+     QnnSystemContext_Handle_t sys_ctx_handle = nullptr;
+     if (qnn_system_interface_.systemContextCreate(&sys_ctx_handle) !=
+diff --git a/sherpa-onnx/jni/offline-recognizer.cc b/sherpa-onnx/jni/offline-recognizer.cc
+index d160bc5..c994de6 100644
+--- a/sherpa-onnx/jni/offline-recognizer.cc
++++ b/sherpa-onnx/jni/offline-recognizer.cc
+@@ -535,9 +535,13 @@ Java_com_k2fsa_sherpa_onnx_OfflineRecognizer_newFromFile(JNIEnv *env,
+     return 0;
+   }
+ 
+-  auto model = new sherpa_onnx::OfflineRecognizer(config);
+-
+-  return (jlong)model;
++  // Local Dream: errors are exceptions, see SHERPA_ONNX_EXIT.
++  return SafeJNI(
++      env, "OfflineRecognizer_newFromFile",
++      [&]() -> jlong {
++        return (jlong) new sherpa_onnx::OfflineRecognizer(config);
++      },
++      (jlong)0);
+ }
+ 
+ SHERPA_ONNX_EXTERN_C
