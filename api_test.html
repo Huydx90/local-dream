@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Local Dream API test</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1416);--ink:light-dark(#14161a,#e8eeee);--soft:light-dark(#566063,#9fb0b2);--line:light-dark(#cfd8d9,#2b393c);--field:light-dark(#fff,#142023);--teal:light-dark(#0b5d63,#5cc3c9);--on:light-dark(#fff,#0d1416);--stage:light-dark(#e4eeee,#132326);--bad:light-dark(#b3261e,#ff9d94)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+header{background:#0b5d63;color:#fff;padding:16px max(3vw,16px);display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+h1{font:400 28px/1.1 Georgia,serif;margin:0 0 6px}
+#link{margin:0;font-size:14px}
+header form{display:flex;gap:8px;align-items:end;flex:0 1 420px}
+header label{flex:1}
+main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr)}
+#form{padding:20px max(3vw,16px);display:grid;gap:14px;align-content:start}
+#stage{background:var(--stage);padding:20px max(3vw,16px);display:grid;gap:14px;align-content:start}
+label{display:grid;gap:4px;font-size:14px;color:var(--soft)}
+header label{color:#fff}
+input,select,textarea,button,.btn{font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:9px 11px;min-height:44px;width:100%}
+textarea{resize:vertical}
+button,.btn{width:auto;cursor:pointer;text-decoration:none;display:inline-grid;place-items:center}
+button:disabled{opacity:.5;cursor:default}
+.main{background:var(--teal);border-color:var(--teal);color:var(--on);font-weight:600;flex:1}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+header :focus-visible{outline-color:#fff}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.hint{margin:0;font-size:14px;color:var(--soft)}
+.go{position:sticky;bottom:0;background:var(--bg);padding-block:10px}
+summary{cursor:pointer;padding-block:8px}
+details>*+*{margin-top:10px}
+#frame{display:grid;place-items:center;min-height:min(60vh,520px)}
+#out{max-width:100%;max-height:72vh;border-radius:4px}
+#msg{margin:0;overflow-wrap:anywhere}#msg.bad{color:var(--bad);font-weight:600}
+progress{width:100%;height:10px;accent-color:var(--teal)}
+#shots{display:flex;gap:8px;overflow-x:auto}
+#shots button{flex:none;padding:0;width:76px;height:76px;overflow:hidden}
+#shots img{width:100%;height:100%;object-fit:cover}
+pre{margin:0;max-height:260px;overflow:auto;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}#frame{min-height:240px}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Local Dream API test</h1><p id="link" role="status">Chưa kết nối. Bật host mode trong app rồi nhập IP điện thoại.</p></div>
+  <form id="conn"><label>IP điện thoại<input id="ip" placeholder="192.168.1.50" autocomplete="off" spellcheck="false" required></label><button id="connect">Kết nối</button></form>
+</header>
+<main>
+<form id="form">
+  <label>Model<select id="model" required disabled><option value="">Kết nối để xem model</option></select></label>
+  <p class="hint" id="note" hidden></p>
+  <label>Prompt<textarea id="prompt" rows="4" required>a cute cat sitting by the window, soft light</textarea></label>
+  <label>Negative prompt<textarea id="negative" rows="2"></textarea></label>
+  <label id="resBox" hidden>Kích thước<select id="res"></select></label>
+  <label id="arBox" hidden>Tỉ lệ ảnh<select id="ar"></select></label>
+  <div class="row" id="whBox"><label>Rộng<input id="w" type="number" value="512" min="64" max="2048" step="64" required></label><label>Cao<input id="h" type="number" value="512" min="64" max="2048" step="64" required></label></div>
+  <div class="row">
+    <label>Steps<input id="steps" type="number" value="20" min="1" max="150" required></label>
+    <label>CFG<input id="cfg" type="number" value="7" min="0" max="30" step="any" required></label>
+    <label>Seed (trống = ngẫu nhiên)<input id="seed" type="number" min="0" max="4294967295"></label>
+    <label>Scheduler<select id="sched"></select></label>
+  </div>
+  <details><summary>Ảnh gốc và mask</summary>
+    <label>Ảnh gốc (img2img)<input id="image" type="file" accept="image/*"></label>
+    <label>Mask: vùng trắng được vẽ lại<input id="mask" type="file" accept="image/*"></label>
+    <label>Mức thay đổi so với ảnh gốc<input id="denoise" type="number" value="0.6" min="0" max="1" step="0.05"></label>
+    <button type="button" id="clear">Bỏ ảnh gốc và mask</button>
+  </details>
+  <details><summary>Tùy chọn khác</summary>
+    <label>Định dạng<select id="fmt"><option>png</option><option>jpeg</option></select></label>
+    <label>GPU (OpenCL, model CPU/GPU)<select id="cl"><option value="">Tắt</option><option value="1">Bật</option></select></label>
+    <label>Xem trước khi đang tạo<select id="prev"><option value="">Tắt</option><option value="1">Bật (chậm hơn)</option></select></label>
+  </details>
+  <div class="acts go"><button class="main" id="go" disabled>Tạo ảnh</button><button type="button" id="cancel" hidden>Hủy</button><button type="button" id="stop" disabled>Dừng model</button></div>
+</form>
+<section id="stage" aria-label="Kết quả">
+  <div id="frame"><p class="hint" id="empty">Ảnh sẽ hiện ở đây.</p><img id="out" alt="Ảnh vừa tạo" hidden></div>
+  <progress id="bar" max="1" value="0" hidden></progress>
+  <p id="msg" role="status"></p>
+  <div class="acts" id="tools" hidden><a class="btn" id="save">Tải ảnh</a><button type="button" id="reuse">Dùng làm ảnh gốc</button><button type="button" id="keep">Giữ seed này</button></div>
+  <div id="shots"></div>
+  <details><summary>Lệnh curl tương đương</summary><pre id="curl">Tạo ảnh một lần để xem lệnh.</pre><button type="button" id="copy">Sao chép</button></details>
+  <details open><summary>Nhật ký request</summary><pre id="log"></pre></details>
+</section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const VIDEO = /^fast/; // fastwan, fasth3 stream video, which this page does not play
+const files = { image: null, mask: null };
+let host = "", models = [], job = null, current = null;
+
+$("sched").append(...["dpm", "dpm_karras", "dpm_sde", "dpm_sde_karras", "euler", "euler_karras", "euler_a", "euler_a_karras", "lcm"].map(s => new Option(s)));
+$("ar").append(...["1:1", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9"].map(s => new Option(s)));
+$("ip").value = localStorage.getItem("ld-ip") || "";
+
+function log(text) {
+  $("log").textContent += `${new Date().toLocaleTimeString()}  ${text}\n`;
+  $("log").scrollTop = $("log").scrollHeight;
+}
+function say(text, bad = false) { $("msg").textContent = text; $("msg").className = bad ? "bad" : ""; }
+const wait = (ms, signal) => new Promise((ok, no) => {
+  signal?.throwIfAborted();
+  const stop = () => { clearTimeout(timer); no(signal.reason); };
+  const timer = setTimeout(() => { signal?.removeEventListener("abort", stop); ok(); }, ms);
+  signal?.addEventListener("abort", stop, { once: true });
+});
+
+async function control(path, body, signal) {
+  const limit = AbortSignal.timeout(15000);
+  let response;
+  try {
+    response = await fetch(`http://${host}:8808${path}`, {
+      method: body ? "POST" : "GET",
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body && JSON.stringify(body),
+      signal: signal ? AbortSignal.any([signal, limit]) : limit,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    log(`${path}  không kết nối được`);
+    throw new Error("Không gọi được cổng 8808. Kiểm tra IP, host mode, Wi-Fi và quyền truy cập mạng nội bộ của trình duyệt.");
+  }
+  const json = await response.json();
+  if (path !== "/status") log(`${body ? "POST" : "GET"} ${path}  ${response.status}`);
+  if (!response.ok) throw new Error(`${path}: ${json.error || response.status}`);
+  return json;
+}
+
+$("conn").onsubmit = async event => {
+  event.preventDefault();
+  if (job) return;
+  host = $("ip").value.trim().replace(/^https?:\/\//, "").replace(/[/:].*$/, "");
+  $("connect").disabled = true;
+  $("link").textContent = "Đang kết nối…";
+  try {
+    const info = await control("/info");
+    models = (await control("/models")).models;
+    localStorage.setItem("ld-ip", host);
+    $("link").textContent = `Đã kết nối ${info.device}, phiên bản ${info.version}, ${models.length} model`;
+    $("model").replaceChildren(...models.map(m => new Option(m.name + (VIDEO.test(m.dit_kind) ? " (video, chưa hỗ trợ)" : ""), m.id)));
+    models.forEach((m, i) => { $("model").options[i].disabled = VIDEO.test(m.dit_kind); });
+    const status = await control("/status");
+    const usable = models.filter(m => !VIDEO.test(m.dit_kind));
+    const first = usable.find(m => m.id === status.serving_model_id) || usable[0];
+    $("model").disabled = $("go").disabled = !first;
+    $("stop").disabled = false;
+    if (first) { $("model").value = first.id; pick(); say(""); }
+    else say("Điện thoại chưa có model tạo ảnh nào. Hãy tải một model trong app.", true);
+  } catch (error) {
+    $("link").textContent = "Chưa kết nối.";
+    $("model").disabled = $("go").disabled = $("stop").disabled = true;
+    say(error.message, true);
+  }
+  $("connect").disabled = false;
+};
+
+const model = () => models.find(m => m.id === $("model").value);
+const fixed = m => m.is_sdxl || m.is_anima;
+function pick() {
+  const m = model(), d = m.defaults, list = !fixed(m) && m.resolutions.length > 0;
+  $("arBox").hidden = !fixed(m);
+  $("resBox").hidden = !list;
+  $("whBox").hidden = fixed(m) || list;
+  $("w").disabled = $("h").disabled = $("whBox").hidden;
+  $("w").min = $("h").min = m.dit_kind ? 512 : 64;
+  $("res").replaceChildren(...m.resolutions.map(([w, h]) => new Option(`${w} × ${h}`, `${w}x${h}`)));
+  $("w").value = $("h").value = m.generation_size;
+  $("steps").value = Math.round(d.steps);
+  $("cfg").value = +d.cfg.toFixed(2);
+  $("negative").value = d.negative_prompt;
+  if (d.prompt) $("prompt").value = d.prompt;
+  if (![...$("sched").options].some(o => o.value === d.scheduler)) $("sched").add(new Option(d.scheduler));
+  $("sched").value = d.scheduler;
+  $("note").textContent = m.description;
+  $("note").hidden = !m.description;
+}
+$("model").onchange = pick;
+
+function size() {
+  if (fixed(model())) return [1024, 1024];
+  if (!$("resBox").hidden) return $("res").value.split("x").map(Number);
+  return [+$("w").value, +$("h").value];
+}
+
+// The backend decodes PNG/JPEG only, so everything is re-encoded as PNG here.
+async function toBase64(blob) {
+  const bitmap = await createImageBitmap(blob);
+  const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/png").split(",")[1];
+}
+for (const key of ["image", "mask"]) $(key).onchange = async () => {
+  files[key] = null;
+  const file = $(key).files[0];
+  if (!file) return;
+  try { files[key] = await toBase64(file); } catch { $(key).value = ""; say("Trình duyệt không đọc được ảnh này. Hãy dùng PNG hoặc JPEG.", true); }
+};
+$("clear").onclick = () => { for (const key of ["image", "mask"]) { files[key] = null; $(key).value = ""; } say("Đã bỏ ảnh gốc và mask."); };
+
+// Ready = /status matches what was asked for AND the generation port answers:
+// "running" alone only means the backend process has started.
+async function load(id, width, height, signal) {
+  const matches = s => s.state === "running" && s.serving_model_id === id && s.width === width && s.height === height;
+  const healthy = () => fetch(`http://${host}:8081/health`, { signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) }).then(r => r.ok, () => false);
+  if (matches(await control("/status", null, signal)) && await healthy()) return;
+  await control("/select", { model_id: id, width, height }, signal);
+  const start = Date.now();
+  while (Date.now() - start < 300000) {
+    say(`Đang nạp model… ${Math.round((Date.now() - start) / 1000)} giây`);
+    await wait(1000, signal);
+    const status = await control("/status", null, signal);
+    if (status.state === "error") throw new Error(`Không nạp được model: ${status.message}`);
+    if (matches(status) && await healthy()) { log("Model sẵn sàng"); return; }
+  }
+  throw new Error("Nạp model quá 5 phút. Kiểm tra app trên điện thoại.");
+}
+
+async function* events(response) {
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let parts = [], tail = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    const text = decoder.decode(value, { stream: true });
+    parts.push(text);
+    // An event can be megabytes long; join only once its blank line arrives.
+    if (!(tail + text).includes("\n\n")) { tail = text.slice(-1); continue; }
+    const blocks = parts.join("").split("\n\n");
+    const rest = blocks.pop();
+    parts = [rest]; tail = rest.slice(-1);
+    for (const block of blocks) {
+      const line = block.split("\n").find(l => l.startsWith("data: "));
+      if (line) yield JSON.parse(line.slice(6));
+    }
+  }
+}
+
+function busy(on) {
+  $("go").disabled = $("model").disabled = $("connect").disabled = $("stop").disabled = on;
+  $("cancel").hidden = $("bar").hidden = !on;
+  $("bar").removeAttribute("value");
+}
+function show(shot) {
+  current = shot;
+  $("out").src = $("save").href = shot.url;
+  $("save").download = `localdream-${shot.seed}.${shot.format === "jpeg" ? "jpg" : "png"}`;
+  $("out").hidden = $("tools").hidden = false;
+  $("empty").hidden = true;
+}
+
+$("form").onsubmit = async event => {
+  event.preventDefault();
+  if (job || !model()) return;
+  if (files.mask && !files.image) return say("Mask cần có ảnh gốc đi kèm.", true);
+  const [width, height] = size(), m = model();
+  const body = {
+    prompt: $("prompt").value, negative_prompt: $("negative").value,
+    steps: +$("steps").value, cfg: +$("cfg").value, scheduler: $("sched").value,
+    width, height, output_format: $("fmt").value, use_opencl: !!$("cl").value,
+  };
+  if ($("seed").value) body.seed = +$("seed").value;
+  if (fixed(m) && $("ar").value !== "1:1") body.aspect_ratio = $("ar").value;
+  if ($("prev").value) Object.assign(body, { show_diffusion_process: true, preview_format: "jpeg" });
+  if (files.image) { body.image = files.image; body.denoise_strength = +$("denoise").value; }
+  if (files.mask) body.mask = files.mask;
+  const shown = { ...body, ...(body.image && { image: "<BASE64>" }), ...(body.mask && { mask: "<BASE64>" }) };
+  $("curl").textContent = `curl -sN http://${host}:8081/generate -H 'Content-Type: application/json' -d '${JSON.stringify(shown).replaceAll("'", "'\\''")}'`;
+
+  job = new AbortController();
+  const { signal } = job;
+  busy(true);
+  if (matchMedia("(max-width:820px)").matches) $("stage").scrollIntoView();
+  try {
+    await load(m.id, width, height, signal);
+    say("Đang tạo ảnh…");
+    const start = Date.now();
+    let response;
+    try {
+      response = await fetch(`http://${host}:8081/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+    } catch (error) {
+      if (signal.aborted) throw error;
+      throw new Error("Mất kết nối với cổng 8081. Model có thể đã bị dừng.");
+    }
+    log(`POST /generate  ${response.status}`);
+    if (!response.ok) {
+      const text = await response.text();
+      let detail = text;
+      try { detail = JSON.parse(text).error.message; } catch { /* not JSON */ }
+      throw new Error(detail || `Lỗi HTTP ${response.status}`);
+    }
+    let result = null;
+    for await (const data of events(response)) {
+      if (data.type === "error") throw new Error(data.message);
+      if (data.type === "progress") {
+        $("bar").max = data.total_steps; $("bar").value = data.step;
+        say(`Bước ${data.step}/${data.total_steps}`);
+        if (data.image) { $("out").src = `data:image/jpeg;base64,${data.image}`; $("out").hidden = false; $("empty").hidden = $("tools").hidden = true; }
+      }
+      if (data.type === "complete") { result = data; break; }
+    }
+    if (!result) throw new Error("Kết nối đóng trước khi có ảnh.");
+    const bytes = Uint8Array.from(atob(result.image), c => c.charCodeAt(0));
+    const blob = new Blob([bytes], { type: `image/${result.format}` });
+    const shot = { url: URL.createObjectURL(blob), blob, seed: result.seed, format: result.format };
+    show(shot);
+    const thumb = document.createElement("button"), img = new Image();
+    thumb.type = "button"; thumb.title = img.alt = `Ảnh seed ${shot.seed}`; img.src = shot.url;
+    thumb.append(img); thumb.onclick = () => show(shot);
+    $("shots").prepend(thumb);
+    say(`Xong sau ${((Date.now() - start) / 1000).toFixed(1)} giây. ${result.width} × ${result.height}, seed ${result.seed}, ${Math.round(blob.size / 1024)} KB`);
+    log(`complete  ${JSON.stringify({ ...result, image: `<${result.image.length} ký tự>` })}`);
+  } catch (error) {
+    const text = signal.aborted ? "Đã hủy." : error.message;
+    say(text, !signal.aborted); log(text);
+    if (current) show(current); else { $("out").hidden = true; $("empty").hidden = false; }
+  }
+  job = null;
+  busy(false);
+};
+
+$("cancel").onclick = () => job?.abort();
+$("stop").onclick = async () => { try { await control("/stop", {}); say("Đã gửi lệnh dừng model."); } catch (error) { say(error.message, true); } };
+$("keep").onclick = () => { $("seed").value = current.seed; say(`Đã giữ seed ${current.seed}.`); };
+$("reuse").onclick = async () => { files.image = await toBase64(current.blob); $("image").value = ""; $("image").closest("details").open = true; say("Ảnh này sẽ là ảnh gốc cho lần tạo tiếp theo."); };
+$("copy").onclick = async () => { try { await navigator.clipboard.writeText($("curl").textContent); say("Đã sao chép lệnh."); } catch { say("Trình duyệt chặn sao chép. Hãy bôi đen lệnh để chép.", true); } };
+if ($("ip").value) $("conn").requestSubmit();
+</script>
+</body>
+</html>
