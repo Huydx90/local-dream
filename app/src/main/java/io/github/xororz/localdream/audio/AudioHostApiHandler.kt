@@ -59,6 +59,10 @@ class AudioHostApiHandler(
 
     override fun download(modelId: String): JSONObject {
         val model = modelByShortId(modelId)
+        val installedFile = AudioModelStorage.modelFile(appContext, model)
+        if (installedFile.isFile && AudioModelStorage.isValid(installedFile, model.sha256)) {
+            return JSONObject().put("queued", false).put("installed", true).put("model_id", model.id)
+        }
         val accepted = AudioModelDownloadService.enqueue(appContext, model)
         if (!accepted) throw IllegalStateException("Audio model download is busy or an audio runtime is loaded")
         return JSONObject().put("queued", true).put("model_id", model.id)
