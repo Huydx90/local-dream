@@ -88,7 +88,7 @@ class AudioModelDownloadService : Service() {
             // A complete verified .part file can be installed without downloading again.
             if (AudioModelStorage.isValid(part, model.sha256)) {
                 _downloadState.value = DownloadState.Installing(model.id)
-                AudioModelStorage.install(this, model, part)
+                AudioModelStorage.installVerified(this, model, part)
                 finishSuccess(model)
                 return
             }
