@@ -127,7 +127,7 @@ class AudioHostApiHandler(
                 val end = (offset + ASR_CHUNK_SAMPLES).coerceAtMost(samples.size)
                 val chunk = samples.copyOfRange(offset, end)
                 val result = parakeet.transcribe(chunk, endOfStream = false)
-                latestText = result.text()
+                latestText = result.text
                 result.segments().forEach { segment ->
                     val json = segmentJson(segment)
                     if (segment.isFinal()) {
@@ -141,7 +141,7 @@ class AudioHostApiHandler(
             }
 
             val flushed = parakeet.finishStream()
-            latestText = flushed.text().ifBlank { latestText }
+            latestText = flushed.text.ifBlank { latestText }
             flushed.segments().forEach { segment ->
                 val json = segmentJson(segment)
                 if (segment.isFinal()) {
