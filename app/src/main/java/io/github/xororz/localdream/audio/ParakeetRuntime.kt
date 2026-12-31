@@ -61,7 +61,7 @@ class ParakeetRuntime : AutoCloseable {
             }
         }
         if (reserved != true) {
-            snapshot = Snapshot(State.ERROR, modelName = modelFile.name, error = "Model storage is moving")
+            snapshot = Snapshot(State.ERROR, modelName = modelFile.name, error = "Storage is moving or an audio download is active")
             throw IOException("Cannot load Parakeet while storage is moving or an audio download is active")
         }
 
