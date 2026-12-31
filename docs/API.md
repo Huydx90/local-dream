@@ -23,7 +23,7 @@ App gọi API nằm trên chính điện thoại đó thì dùng `127.0.0.1`.
 ## 2. Chạy nhanh
 
 Bằng giao diện: tải [`api_test.html`](api_test.html) về máy tính, mở bằng trình duyệt, nhập IP
-điện thoại rồi bấm **Kết nối**.
+điện thoại rồi bấm **Kết nối**. Để kiểm tra Parakeet/Kokoro, mở [`audio_api_test.html`](audio_api_test.html).
 
 Bằng client mẫu [`api_client.py`](api_client.py), chỉ cần Python 3:
 
