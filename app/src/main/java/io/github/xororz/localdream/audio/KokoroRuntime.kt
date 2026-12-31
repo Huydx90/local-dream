@@ -1,7 +1,6 @@
 package io.github.xororz.localdream.audio
 
 import android.content.Context
-import android.util.Log
 import com.google.mediapipe.tasks.audio.texttospeech.AudioChunk
 import com.google.mediapipe.tasks.audio.texttospeech.AudioResult
 import com.google.mediapipe.tasks.audio.texttospeech.SynthesisOptions
@@ -179,7 +178,6 @@ class KokoroRuntime : AutoCloseable {
     }
 
     companion object {
-        private const val TAG = "KokoroRuntime"
         const val DEFAULT_VOICE = "af_heart"
         const val DEFAULT_TARGET_BUCKET = 64
         const val SAMPLE_RATE_HZ = 24_000
