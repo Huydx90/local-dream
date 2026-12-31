@@ -15,6 +15,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -166,9 +167,8 @@ class KokoroRuntime : AutoCloseable {
 
     override fun close() {
         cancel()
-        // close() is a best-effort synchronous shutdown for service teardown.
-        closeEngine()
-        snapshot = Snapshot(State.UNLOADED)
+        // Wait for any streaming collector to unwind before releasing native state.
+        runBlocking { unload() }
     }
 
     private fun validateRequest(text: String, voiceId: String) {
