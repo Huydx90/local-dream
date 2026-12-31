@@ -357,10 +357,10 @@ class AudioHostServer(
             append("Access-Control-Max-Age: 86400\r\n")
             append("Access-Control-Allow-Private-Network: true\r\n")
             append("Cache-Control: no-cache\r\n")
+            append("Content-Type: $contentType\r\n")
             if (chunked) {
                 append("Transfer-Encoding: chunked\r\n")
             } else {
-                append("Content-Type: $contentType\r\n")
                 append("Content-Length: $bodySize\r\n")
             }
             append("Connection: close\r\n\r\n")
