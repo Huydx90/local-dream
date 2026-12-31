@@ -21,6 +21,9 @@ App gọi API nằm trên chính điện thoại đó thì dùng `127.0.0.1`.
 
 ## 2. Chạy nhanh
 
+Bằng giao diện: tải [`api_test.html`](api_test.html) về máy tính, mở bằng trình duyệt, nhập IP
+điện thoại rồi bấm **Kết nối**.
+
 Bằng client mẫu [`api_client.py`](api_client.py), chỉ cần Python 3:
 
 ```bash
@@ -208,8 +211,13 @@ async function generate(ip, params) {
 }
 ```
 
-Chuỗi trả về gán thẳng được vào `img.src`. Trang mở bằng `https://` thường bị trình duyệt
-chặn khi gọi địa chỉ `http://`; hãy mở trang bằng `http://` hoặc gọi API từ backend của bạn.
+Chuỗi trả về gán thẳng được vào `img.src`. Khi gọi từ trình duyệt:
+
+- Mở trang từ file trên máy hoặc `http://localhost`. Trang trên website thường bị chặn khi
+  gọi địa chỉ `http://` trong mạng nội bộ; khi đó hãy gọi API từ backend của bạn.
+- Nếu trình duyệt hỏi quyền truy cập thiết bị trong mạng nội bộ, chọn cho phép.
+- `/upscale` chưa gọi được từ trình duyệt: cổng 8081 không cho phép các header `X-...` qua
+  CORS. Python, `curl` và app di động không bị giới hạn này.
 
 ## 7. Xử lý sự cố
 
