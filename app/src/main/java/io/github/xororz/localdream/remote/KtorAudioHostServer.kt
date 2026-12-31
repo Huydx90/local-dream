@@ -185,14 +185,6 @@ class KtorAudioHostServer(
         if (declaredLength != null && declaredLength > limit) {
             throw AudioRequestException(HttpStatusCode.PayloadTooLarge, "request body exceeds the configured limit")
         }
-        if (request.headers[HttpHeaders.TransferEncoding]
-                ?.contains("chunked", ignoreCase = true) == true
-        ) {
-            throw AudioRequestException(
-                HttpStatusCode.LengthRequired,
-                "chunked request bodies are not supported; send Content-Length",
-            )
-        }
         return withContext(Dispatchers.IO) {
             receiveStream().use { input -> input.readBounded(limit) }
         }
