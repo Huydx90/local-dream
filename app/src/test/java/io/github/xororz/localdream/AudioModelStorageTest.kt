@@ -51,7 +51,9 @@ class AudioModelStorageTest {
             AudioModelStorage.Model.PARAKEET.fileName,
         )
         assertEquals("CC-BY-4.0", AudioModelStorage.Model.PARAKEET.license)
+        assertEquals(615L * 1024L * 1024L, AudioModelStorage.Model.PARAKEET.estimatedSizeBytes)
         assertEquals("kokoro_int8_gpu_fp16.litertlm", AudioModelStorage.Model.KOKORO.fileName)
         assertEquals("Apache-2.0", AudioModelStorage.Model.KOKORO.license)
+        assertEquals(295L * 1024L * 1024L, AudioModelStorage.Model.KOKORO.estimatedSizeBytes)
     }
 }
