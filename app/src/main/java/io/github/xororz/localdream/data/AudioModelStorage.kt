@@ -63,6 +63,17 @@ object AudioModelStorage {
         target.parentFile?.let {
             if (!it.exists() && !it.mkdirs()) throw IOException("Cannot create audio model directory")
         }
+        if (downloadedFile.canonicalFile.parentFile == target.parentFile?.canonicalFile) {
+            // The downloader writes beside the final file, so a same-volume
+            // move avoids a second ~600 MB copy and preserves the old target
+            // until the checksum has passed.
+            try {
+                Files.move(downloadedFile.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } catch (e: Exception) {
+                throw IOException("Cannot install audio model: ${model.fileName}", e)
+            }
+            return target
+        }
         staged.delete()
         try {
             downloadedFile.copyTo(staged, overwrite = true)
