@@ -6,7 +6,7 @@ Nhận dạng giọng nói (ASR, Parakeet TDT 0.6B v2) và đọc văn bản (TT
 
 ## 1. Chuẩn bị
 
-1. Mở tab **Audio Model**, tải và nạp Parakeet (khoảng 631 MB) và Kokoro (khoảng 149 MB).
+1. Mở tab **Audio Model**, tải và nạp Parakeet (khoảng 661 MB) và Kokoro (khoảng 149 MB).
 2. Bật **Host Mode**. Server âm thanh chạy cùng Host Mode ở cổng 8082.
 3. Kiểm tra: `curl http://<IP>:8082/health`
 
@@ -125,7 +125,7 @@ curl http://<IP>:8082/tts/synthesize -d '{"text":"Hello there."}' -o out.wav
 
 ## 5. Trang thử và kiểm thử
 
-Mở [audio_test.html](audio_test.html) bằng trình duyệt trên máy tính cùng mạng để thử cả hai nhóm API.
+Mở [api_test.html](api_test.html) bằng trình duyệt trên máy tính cùng mạng. Tab **Âm thanh** thử từng chức năng của cả hai nhóm API; tab **Kiểm tra tất cả** chạy lần lượt mọi API và báo kết quả.
 
 `AudioNativeTest` chạy model thật trên máy tính. Cần có:
 - Biến môi trường `LOCALDREAM_AUDIO_MODELS` trỏ tới thư mục model (cấu trúc giống `models/audio` trong app). Không có biến này thì test tự bỏ qua.

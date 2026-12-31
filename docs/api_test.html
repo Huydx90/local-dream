@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Local Dream API test</title>
+<title>Local Dream: kiểm tra API</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0d1416);--ink:light-dark(#14161a,#e8eeee);--soft:light-dark(#566063,#9fb0b2);--line:light-dark(#cfd8d9,#2b393c);--field:light-dark(#fff,#142023);--teal:light-dark(#0b5d63,#5cc3c9);--on:light-dark(#fff,#0d1416);--stage:light-dark(#e4eeee,#132326);--bad:light-dark(#b3261e,#ff9d94)}
 *{box-sizing:border-box;min-width:0}
@@ -40,22 +40,60 @@ progress{width:100%;height:10px;accent-color:var(--teal)}
 #shots button{flex:none;padding:0;width:76px;height:76px;overflow:hidden}
 #shots img{width:100%;height:100%;object-fit:cover}
 pre{margin:0;max-height:260px;overflow:auto;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+nav{display:flex;gap:4px;overflow-x:auto;padding:8px max(3vw,16px) 0;border-bottom:1px solid var(--line)}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;flex:none}
+nav button[aria-selected=true]{border-color:var(--teal);color:var(--teal);font-weight:600}
+.view{padding:20px max(3vw,16px);display:grid;gap:20px;max-width:980px}
+.view section{display:grid;gap:12px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+h2{font:400 21px/1.2 Georgia,serif;margin:0}
+.checks{display:flex;flex-wrap:wrap;gap:4px 20px}
+.checks label{display:flex;align-items:center;gap:8px;color:var(--ink);min-height:44px}
+.checks input,#ultra{width:20px;height:20px;min-height:0;accent-color:var(--teal)}
+.inline{display:flex;align-items:center;gap:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 8px 7px 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+td:nth-child(1){white-space:nowrap;font-weight:600}td:nth-child(3){white-space:nowrap}
+tbody th{padding-top:16px;color:var(--soft)}
+.pass{color:var(--teal)}.fail{color:var(--bad)}.skip,.run{color:var(--soft)}
+video,audio{max-width:100%;width:100%}video{max-height:72vh}
+.bad{color:var(--bad)}
 @media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}#frame{min-height:240px}}
 </style>
 </head>
 <body>
 <header>
-  <div><h1>Local Dream API test</h1><p id="link" role="status">Chưa kết nối. Bật host mode trong app rồi nhập IP điện thoại.</p></div>
+  <div><h1>Local Dream API test</h1><p id="link" role="status">Chưa kết nối. Bật Host Mode trong app rồi nhập IP điện thoại.</p></div>
   <form id="conn"><label>IP điện thoại<input id="ip" placeholder="192.168.1.50" autocomplete="off" spellcheck="false" required></label><button id="connect">Kết nối</button></form>
 </header>
-<main>
+<nav role="tablist" aria-label="Phần kiểm tra">
+  <button role="tab" id="t-auto" aria-controls="auto" aria-selected="true">Kiểm tra tất cả</button>
+  <button role="tab" id="t-create" aria-controls="create" aria-selected="false">Ảnh và video</button>
+  <button role="tab" id="t-upscale" aria-controls="upscale" aria-selected="false">Phóng to</button>
+  <button role="tab" id="t-audio" aria-controls="audio" aria-selected="false">Âm thanh</button>
+  <button role="tab" id="t-logs" aria-controls="logs" aria-selected="false">Nhật ký</button>
+</nav>
+<div class="view" id="auto" role="tabpanel" aria-labelledby="t-auto">
+  <p class="hint">Chạy lần lượt mọi API và báo kết quả. Trong lúc chạy, điện thoại sẽ nạp model, tạo vài ảnh rồi dừng model ảnh. Trang không tự tải model nào.</p>
+  <div class="checks">
+    <label><input type="checkbox" id="g-control" checked>Điều khiển (8808)</label>
+    <label><input type="checkbox" id="g-image" checked>Ảnh và video (8081)</label>
+    <label><input type="checkbox" id="g-audio" checked>Âm thanh (8082)</label>
+  </div>
+  <label>Model tạo ảnh để thử<select id="autoModel" disabled><option value="">Kết nối để xem model</option></select></label>
+  <div class="acts"><button class="main" id="runAll" disabled>Chạy kiểm tra</button><button id="stopAll" hidden>Dừng</button><button id="report" hidden>Sao chép báo cáo</button></div>
+  <p id="summary" role="status"></p>
+  <table id="results" hidden><thead><tr><th>Kết quả</th><th>Mục</th><th>Thời gian</th><th>Chi tiết</th></tr></thead><tbody></tbody></table>
+</div>
+<main id="create" role="tabpanel" aria-labelledby="t-create" hidden>
 <form id="form">
   <label>Model<select id="model" required disabled><option value="">Kết nối để xem model</option></select></label>
   <p class="hint" id="note" hidden></p>
   <label>Prompt<textarea id="prompt" rows="4" required>a cute cat sitting by the window, soft light</textarea></label>
+  <div class="inline"><button type="button" id="count" disabled>Đếm token</button><span class="hint" id="tokens">Cần model đang chạy.</span></div>
   <label>Negative prompt<textarea id="negative" rows="2"></textarea></label>
   <label id="resBox" hidden>Kích thước<select id="res"></select></label>
   <label id="arBox" hidden>Tỉ lệ ảnh<select id="ar"></select></label>
+  <label id="framesBox" hidden>Số khung hình (24 khung = 1 giây)<select id="frames"></select></label>
   <div class="row" id="whBox"><label>Rộng<input id="w" type="number" value="512" min="64" max="2048" step="64" required></label><label>Cao<input id="h" type="number" value="512" min="64" max="2048" step="64" required></label></div>
   <div class="row">
     <label>Steps<input id="steps" type="number" value="20" min="1" max="150" required></label>
@@ -63,10 +101,15 @@ pre{margin:0;max-height:260px;overflow:auto;font-size:13px;white-space:pre-wrap;
     <label>Seed (trống = ngẫu nhiên)<input id="seed" type="number" min="0" max="4294967295"></label>
     <label>Scheduler<select id="sched"></select></label>
   </div>
-  <details><summary>Ảnh gốc và mask</summary>
+  <details id="refBox" hidden><summary>Ảnh tham chiếu</summary>
+    <label>Ảnh tham chiếu (chọn được nhiều ảnh)<input id="refs" type="file" accept="image/*" multiple></label>
+    <button type="button" id="clearRefs">Bỏ ảnh tham chiếu</button>
+  </details>
+  <details id="srcBox"><summary>Ảnh gốc và mask</summary>
     <label>Ảnh gốc (img2img)<input id="image" type="file" accept="image/*"></label>
     <label>Mask: vùng trắng được vẽ lại<input id="mask" type="file" accept="image/*"></label>
     <label>Mức thay đổi so với ảnh gốc<input id="denoise" type="number" value="0.6" min="0" max="1" step="0.05"></label>
+    <label class="inline" id="ultraBox"><input id="ultra" type="checkbox">Ultrafix: thêm chi tiết cho ảnh lớn, giữ kích thước ảnh gốc</label>
     <button type="button" id="clear">Bỏ ảnh gốc và mask</button>
   </details>
   <details><summary>Tùy chọn khác</summary>
@@ -74,28 +117,62 @@ pre{margin:0;max-height:260px;overflow:auto;font-size:13px;white-space:pre-wrap;
     <label>GPU (OpenCL, model CPU/GPU)<select id="cl"><option value="">Tắt</option><option value="1">Bật</option></select></label>
     <label>Xem trước khi đang tạo<select id="prev"><option value="">Tắt</option><option value="1">Bật (chậm hơn)</option></select></label>
   </details>
-  <div class="acts go"><button class="main" id="go" disabled>Tạo ảnh</button><button type="button" id="cancel" hidden>Hủy</button><button type="button" id="stop" disabled>Dừng model</button></div>
+  <div class="acts go"><button class="main" id="go" disabled>Tạo</button><button type="button" id="cancel" hidden>Hủy</button><button type="button" id="stop" disabled>Dừng model</button></div>
 </form>
-<section id="stage" aria-label="Kết quả">
-  <div id="frame"><p class="hint" id="empty">Ảnh sẽ hiện ở đây.</p><img id="out" alt="Ảnh vừa tạo" hidden></div>
+<section id="stage" aria-label="Kết quả tạo">
+  <div id="frame"><p class="hint" id="empty">Ảnh hoặc video sẽ hiện ở đây.</p><img id="out" alt="Ảnh vừa tạo" hidden><video id="clip" controls loop hidden></video></div>
   <progress id="bar" max="1" value="0" hidden></progress>
   <p id="msg" role="status"></p>
-  <div class="acts" id="tools" hidden><a class="btn" id="save">Tải ảnh</a><button type="button" id="reuse">Dùng làm ảnh gốc</button><button type="button" id="keep">Giữ seed này</button></div>
+  <div class="acts" id="tools" hidden><a class="btn" id="save">Tải về</a><button type="button" id="reuse">Dùng làm ảnh gốc</button><button type="button" id="keep">Giữ seed này</button></div>
   <div id="shots"></div>
   <details><summary>Lệnh curl tương đương</summary><pre id="curl">Tạo ảnh một lần để xem lệnh.</pre><button type="button" id="copy">Sao chép</button></details>
-  <details open><summary>Nhật ký request</summary><pre id="log"></pre></details>
 </section>
 </main>
+<div class="view" id="upscale" role="tabpanel" aria-labelledby="t-upscale" hidden>
+  <p class="hint">Phóng to ảnh 4 lần. Bản app hiện tại chưa cho trình duyệt gọi API này (cổng 8081 chặn header <code>X-…</code> qua CORS). Nếu bị chặn, tải file pixel rồi chạy lệnh curl bên dưới.</p>
+  <label>Bộ phóng to<select id="upscaler" disabled><option value="">Kết nối để xem</option></select></label>
+  <label>Ảnh cần phóng to<input id="upFile" type="file" accept="image/*"></label>
+  <div class="acts"><button class="main" id="upGo" disabled>Phóng to</button><button id="upLast" disabled>Dùng ảnh vừa tạo</button><a class="btn" id="upRaw" hidden download="image.rgb">Tải file pixel</a></div>
+  <p id="upMsg" role="status"></p>
+  <pre id="upCurl" hidden></pre>
+  <img id="upOut" alt="Ảnh đã phóng to" style="max-width:100%" hidden>
+</div>
+<div class="view" id="audio" role="tabpanel" aria-labelledby="t-audio" hidden>
+  <section><h2>Model</h2><div id="audioModels"><p class="hint">Kết nối để xem model âm thanh.</p></div><button id="audioRefresh" style="justify-self:start">Làm mới</button><p id="audioMsg" role="status"></p></section>
+  <label>Nhóm API<select id="family"><option value="openai">Tương thích OpenAI (/v1)</option><option value="native">Riêng của Local Dream</option></select></label>
+  <section><h2>Chữ thành giọng nói</h2>
+    <label>Văn bản tiếng Anh<textarea id="text" rows="3" maxlength="4096">The quick brown fox jumps over the lazy dog.</textarea></label>
+    <div class="row"><label>Giọng<select id="voice"><option value="">Mặc định</option></select></label><label>Tốc độ (0.25–4)<input id="speed" type="number" min="0.25" max="4" step="0.05" value="1"></label></div>
+    <div class="acts"><button class="main" id="speak">Đọc</button><button id="speakStream">Đọc dạng luồng</button></div>
+    <p id="ttsMsg" role="status"></p><audio id="player" controls hidden></audio>
+  </section>
+  <section><h2>Giọng nói thành chữ</h2>
+    <label>File âm thanh (trình duyệt tự chuyển định dạng)<input id="sound" type="file" accept="audio/*,video/*"></label>
+    <label>Định dạng kết quả (chỉ nhóm OpenAI)<select id="tformat"><option>json</option><option>verbose_json</option><option>text</option></select></label>
+    <div class="acts"><button class="main" id="hear">Nhận dạng file</button><button id="hearLast">Nhận dạng âm thanh vừa đọc</button><button id="hearStream">Nhận dạng dạng luồng</button></div>
+    <p id="asrMsg" role="status"></p><pre id="asrOut" hidden></pre>
+  </section>
+  <section><h2>Chạy song song</h2><p class="hint">Đọc một đoạn dài và nhận dạng một đoạn ngắn cùng lúc.</p><button id="both" style="justify-self:start">Chạy song song</button><p id="bothMsg" role="status"></p></section>
+</div>
+<div class="view" id="logs" role="tabpanel" aria-labelledby="t-logs" hidden><button id="clearLog" style="justify-self:start">Xóa nhật ký</button><pre id="log" style="max-height:70vh"></pre></div>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const VIDEO = /^fast/; // fastwan, fasth3 stream video, which this page does not play
-const files = { image: null, mask: null };
+const VIDEO = /^fast/; // fastwan, fasth3 answer with an MP4
+const EDIT = /^(klein|qwen21)$/; // take reference images
+const files = { image: null, mask: null, refs: [] };
+let catalog = {}, original = null;
 let host = "", models = [], job = null, current = null;
 
 $("sched").append(...["dpm", "dpm_karras", "dpm_sde", "dpm_sde_karras", "euler", "euler_karras", "euler_a", "euler_a_karras", "lcm"].map(s => new Option(s)));
 $("ar").append(...["1:1", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9"].map(s => new Option(s)));
 $("ip").value = localStorage.getItem("ld-ip") || "";
+for (const tab of document.querySelectorAll("[role=tab]")) tab.onclick = () => {
+  for (const other of document.querySelectorAll("[role=tab]")) {
+    other.setAttribute("aria-selected", other === tab);
+    $(other.getAttribute("aria-controls")).hidden = other !== tab;
+  }
+};
 
 function log(text) {
   $("log").textContent += `${new Date().toLocaleTimeString()}  ${text}\n`;
@@ -132,43 +209,59 @@ async function control(path, body, signal) {
 
 $("conn").onsubmit = async event => {
   event.preventDefault();
-  if (job) return;
+  if (job || testing) return;
   host = $("ip").value.trim().replace(/^https?:\/\//, "").replace(/[/:].*$/, "");
   $("connect").disabled = true;
   $("link").textContent = "Đang kết nối…";
   try {
     const info = await control("/info");
-    models = (await control("/models")).models;
+    catalog = await control("/models");
+    models = catalog.models;
     localStorage.setItem("ld-ip", host);
     $("link").textContent = `Đã kết nối ${info.device}, phiên bản ${info.version}, ${models.length} model`;
-    $("model").replaceChildren(...models.map(m => new Option(m.name + (VIDEO.test(m.dit_kind) ? " (video, chưa hỗ trợ)" : ""), m.id)));
-    models.forEach((m, i) => { $("model").options[i].disabled = VIDEO.test(m.dit_kind); });
+    $("model").replaceChildren(...models.map(m => new Option(m.name + (VIDEO.test(m.dit_kind) ? " (video)" : ""), m.id)));
+    $("autoModel").replaceChildren(...[...$("model").options].map(o => o.cloneNode(true)));
+    $("upscaler").replaceChildren(...(catalog.upscalers.length ? catalog.upscalers.map(u => new Option(u.id, u.path)) : [new Option("Chưa cài bộ phóng to nào", "")]));
+    $("upscaler").disabled = $("upGo").disabled = !catalog.upscalers.length;
     const status = await control("/status");
-    const usable = models.filter(m => !VIDEO.test(m.dit_kind));
-    const first = usable.find(m => m.id === status.serving_model_id) || usable[0];
-    $("model").disabled = $("go").disabled = !first;
+    const first = models.find(m => m.id === status.serving_model_id) || models.find(m => !VIDEO.test(m.dit_kind)) || models[0];
+    $("model").disabled = $("autoModel").disabled = $("go").disabled = $("count").disabled = !first;
+    $("runAll").disabled = false;
     $("stop").disabled = false;
-    if (first) { $("model").value = first.id; pick(); say(""); }
+    if (first) { $("model").value = $("autoModel").value = first.id; pick(); say(""); }
     else say("Điện thoại chưa có model tạo ảnh nào. Hãy tải một model trong app.", true);
   } catch (error) {
     $("link").textContent = "Chưa kết nối.";
-    $("model").disabled = $("go").disabled = $("stop").disabled = true;
-    say(error.message, true);
+    $("model").disabled = $("autoModel").disabled = $("go").disabled = $("stop").disabled = $("count").disabled = $("runAll").disabled = $("upGo").disabled = true;
+    say(error.message, true); $("summary").textContent = error.message;
+    $("connect").disabled = false;
+    return;
   }
+  $("summary").textContent = "";
   $("connect").disabled = false;
+  await refreshAudio();
 };
 
 const model = () => models.find(m => m.id === $("model").value);
 const fixed = m => m.is_sdxl || m.is_anima;
 function pick() {
-  const m = model(), d = m.defaults, list = !fixed(m) && m.resolutions.length > 0;
+  const m = model(), d = m.defaults, video = VIDEO.test(m.dit_kind), list = !fixed(m) && m.resolutions.length > 0;
   $("arBox").hidden = !fixed(m);
   $("resBox").hidden = !list;
   $("whBox").hidden = fixed(m) || list;
   $("w").disabled = $("h").disabled = $("whBox").hidden;
-  $("w").min = $("h").min = m.dit_kind ? 512 : 64;
+  $("w").min = $("h").min = video ? 256 : m.dit_kind ? 512 : 64;
+  $("w").step = $("h").step = video ? 32 : 64;
+  $("framesBox").hidden = !video;
+  $("refBox").hidden = !EDIT.test(m.dit_kind);
+  $("srcBox").hidden = video;
+  $("ultraBox").hidden = !!m.dit_kind || m.is_anima || m.run_on_cpu;
+  const [from, step, most, usual] = m.dit_kind === "fastwan" ? [5, 4, 361, 121] : [5, 17, 362, 243];
+  $("frames").replaceChildren(...Array.from({ length: Math.floor((most - from) / step) + 1 }, (_, i) => new Option(`${from + i * step} (${((from + i * step) / 24).toFixed(1)} giây)`, from + i * step)));
+  $("frames").value = usual;
   $("res").replaceChildren(...m.resolutions.map(([w, h]) => new Option(`${w} × ${h}`, `${w}x${h}`)));
-  $("w").value = $("h").value = m.generation_size;
+  $("w").value = video ? (m.dit_kind === "fastwan" ? 1280 : 832) : m.generation_size;
+  $("h").value = video ? (m.dit_kind === "fastwan" ? 704 : 480) : m.generation_size;
   $("steps").value = Math.round(d.steps);
   $("cfg").value = +d.cfg.toFixed(2);
   $("negative").value = d.negative_prompt;
@@ -187,22 +280,57 @@ function size() {
 }
 
 // The backend decodes PNG/JPEG only, so everything is re-encoded as PNG here.
-async function toBase64(blob) {
+async function toBase64(blob, limit = 2048, multiple = 1) {
   const bitmap = await createImageBitmap(blob);
-  const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, limit / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
+  const fit = n => Math.max(multiple, Math.floor(Math.round(n * scale) / multiple) * multiple);
+  canvas.width = fit(bitmap.width);
+  canvas.height = fit(bitmap.height);
   canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  toBase64.size = [canvas.width, canvas.height];
   return canvas.toDataURL("image/png").split(",")[1];
 }
 for (const key of ["image", "mask"]) $(key).onchange = async () => {
+  if (key === "image") original = null;
   files[key] = null;
   const file = $(key).files[0];
   if (!file) return;
-  try { files[key] = await toBase64(file); } catch { $(key).value = ""; say("Trình duyệt không đọc được ảnh này. Hãy dùng PNG hoặc JPEG.", true); }
+  try {
+    files[key] = await toBase64(file);
+    if (key === "image") original = file;
+  } catch { $(key).value = ""; say("Trình duyệt không đọc được ảnh này. Hãy dùng PNG hoặc JPEG.", true); }
 };
-$("clear").onclick = () => { for (const key of ["image", "mask"]) { files[key] = null; $(key).value = ""; } say("Đã bỏ ảnh gốc và mask."); };
+$("clear").onclick = () => { original = null; $("ultra").checked = false; for (const key of ["image", "mask"]) { files[key] = null; $(key).value = ""; } say("Đã bỏ ảnh gốc và mask."); };
+$("refs").onchange = async () => {
+  try { files.refs = await Promise.all([...$("refs").files].map(f => toBase64(f))); }
+  catch { files.refs = []; $("refs").value = ""; say("Trình duyệt không đọc được ảnh tham chiếu. Hãy dùng PNG hoặc JPEG.", true); }
+};
+$("clearRefs").onclick = () => { files.refs = []; $("refs").value = ""; say("Đã bỏ ảnh tham chiếu."); };
+$("count").onclick = async () => {
+  try { const t = await tokenize($("prompt").value); $("tokens").textContent = `${t.count} token${t.max_length ? ` / tối đa ${t.max_length}` : ""}`; }
+  catch { $("tokens").textContent = "Không đếm được. Hãy tạo ảnh một lần để nạp model trước."; }
+};
+async function tokenize(prompt, signal) {
+  const response = await image8081("/tokenize", { method: "POST", body: JSON.stringify({ prompt }), signal });
+  return response.json();
+}
+// Calls the image port and turns every failure into an Error with a message.
+async function image8081(path, options) {
+  let response;
+  try { response = await fetch(`http://${host}:8081${path}`, options); }
+  catch (error) {
+    if (options?.signal?.aborted) throw error;
+    log(`${path}  không kết nối được`);
+    throw Object.assign(new Error("Mất kết nối với cổng 8081. Model có thể đã bị dừng."), { network: true });
+  }
+  log(`${options?.method || "GET"} ${path}  ${response.status}`);
+  if (response.ok) return response;
+  const text = await response.text();
+  let detail = text;
+  try { detail = JSON.parse(text).error.message; } catch { /* not JSON */ }
+  throw Object.assign(new Error(detail || `Lỗi HTTP ${response.status}`), { status: response.status });
+}
 
 // Ready = /status matches what was asked for AND the generation port answers:
 // "running" alone only means the backend process has started.
@@ -222,6 +350,20 @@ async function load(id, width, height, signal) {
   throw new Error("Nạp model quá 5 phút. Kiểm tra app trên điện thoại.");
 }
 
+// Generates once and returns the complete event, with the MP4 of a video model.
+async function generate(body, signal, onProgress = () => {}) {
+  const response = await image8081("/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+  const video = [];
+  let steps = 0;
+  for await (const { data } of events(response)) {
+    if (data.type === "error") throw new Error(data.message);
+    if (data.type === "progress") { steps++; onProgress(data); }
+    if (data.type === "video") video.push(bytesOf(data.data));
+    if (data.type === "complete") return { ...data, steps, blob: new Blob([bytesOf(data.image)], { type: `image/${data.format}` }), video: video.length ? new Blob(video, { type: "video/mp4" }) : null };
+  }
+  throw new Error("Kết nối đóng trước khi có kết quả.");
+}
+const bytesOf = base64 => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
 async function* events(response) {
   const reader = response.body.getReader(), decoder = new TextDecoder();
   let parts = [], tail = "";
@@ -237,29 +379,35 @@ async function* events(response) {
     parts = [rest]; tail = rest.slice(-1);
     for (const block of blocks) {
       const line = block.split("\n").find(l => l.startsWith("data: "));
-      if (line) yield JSON.parse(line.slice(6));
+      const name = block.split("\n").find(l => l.startsWith("event: "));
+      if (line) yield { name: name?.slice(7), data: JSON.parse(line.slice(6)) };
     }
   }
 }
 
 function busy(on) {
-  $("go").disabled = $("model").disabled = $("connect").disabled = $("stop").disabled = on;
+  $("go").disabled = $("model").disabled = $("runAll").disabled = $("count").disabled = $("connect").disabled = $("stop").disabled = on;
   $("cancel").hidden = $("bar").hidden = !on;
   $("bar").removeAttribute("value");
 }
 function show(shot) {
   current = shot;
-  $("out").src = $("save").href = shot.url;
-  $("save").download = `localdream-${shot.seed}.${shot.format === "jpeg" ? "jpg" : "png"}`;
-  $("out").hidden = $("tools").hidden = false;
+  $("save").href = shot.video || shot.url;
+  $("save").download = `localdream-${shot.seed}.${shot.video ? "mp4" : shot.format === "jpeg" ? "jpg" : "png"}`;
+  $("out").src = shot.url;
+  if (shot.video) $("clip").src = shot.video; else { $("clip").pause(); $("clip").removeAttribute("src"); }
+  $("out").hidden = !!shot.video; $("clip").hidden = !shot.video;
+  $("tools").hidden = false; $("reuse").hidden = !!shot.video; $("upLast").disabled = false;
   $("empty").hidden = true;
 }
 
 $("form").onsubmit = async event => {
   event.preventDefault();
-  if (job || !model()) return;
+  if (job || testing || !model()) return;
   if (files.mask && !files.image) return say("Mask cần có ảnh gốc đi kèm.", true);
-  const [width, height] = size(), m = model();
+  const m = model(), video = VIDEO.test(m.dit_kind), ultra = $("ultra").checked && !$("ultraBox").hidden;
+  if (ultra && (!original || files.mask)) return say("Ultrafix cần ảnh gốc và không dùng mask.", true);
+  const [width, height] = size();
   const body = {
     prompt: $("prompt").value, negative_prompt: $("negative").value,
     steps: +$("steps").value, cfg: +$("cfg").value, scheduler: $("sched").value,
@@ -268,9 +416,20 @@ $("form").onsubmit = async event => {
   if ($("seed").value) body.seed = +$("seed").value;
   if (fixed(m) && $("ar").value !== "1:1") body.aspect_ratio = $("ar").value;
   if ($("prev").value) Object.assign(body, { show_diffusion_process: true, preview_format: "jpeg" });
-  if (files.image) { body.image = files.image; body.denoise_strength = +$("denoise").value; }
-  if (files.mask) body.mask = files.mask;
-  const shown = { ...body, ...(body.image && { image: "<BASE64>" }), ...(body.mask && { mask: "<BASE64>" }) };
+  if (video) body.video_frames = +$("frames").value;
+  else {
+    if (files.image) { body.image = files.image; body.denoise_strength = +$("denoise").value; }
+    if (files.mask) body.mask = files.mask;
+    if (ultra) {
+      body.image = await toBase64(original, 8192, 8);
+      const tile = fixed(m) ? 1024 : Math.max(width, height);
+      [body.width, body.height] = toBase64.size;
+      Object.assign(body, { ultrafix: true, tile_size: tile });
+      delete body.aspect_ratio;
+    }
+    if (EDIT.test(m.dit_kind) && files.refs.length) body.reference_images = files.refs;
+  }
+  const shown = { ...body, ...(body.image && { image: "<BASE64>" }), ...(body.mask && { mask: "<BASE64>" }), ...(body.reference_images && { reference_images: body.reference_images.map(() => "<BASE64>") }) };
   $("curl").textContent = `curl -sN http://${host}:8081/generate -H 'Content-Type: application/json' -d '${JSON.stringify(shown).replaceAll("'", "'\\''")}'`;
 
   job = new AbortController();
@@ -279,47 +438,26 @@ $("form").onsubmit = async event => {
   if (matchMedia("(max-width:820px)").matches) $("stage").scrollIntoView();
   try {
     await load(m.id, width, height, signal);
-    say("Đang tạo ảnh…");
+    say(video ? "Đang tạo video…" : "Đang tạo ảnh…");
     const start = Date.now();
-    let response;
-    try {
-      response = await fetch(`http://${host}:8081/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
-    } catch (error) {
-      if (signal.aborted) throw error;
-      throw new Error("Mất kết nối với cổng 8081. Model có thể đã bị dừng.");
-    }
-    log(`POST /generate  ${response.status}`);
-    if (!response.ok) {
-      const text = await response.text();
-      let detail = text;
-      try { detail = JSON.parse(text).error.message; } catch { /* not JSON */ }
-      throw new Error(detail || `Lỗi HTTP ${response.status}`);
-    }
-    let result = null;
-    for await (const data of events(response)) {
-      if (data.type === "error") throw new Error(data.message);
-      if (data.type === "progress") {
-        $("bar").max = data.total_steps; $("bar").value = data.step;
-        say(`Bước ${data.step}/${data.total_steps}`);
-        if (data.image) { $("out").src = `data:image/jpeg;base64,${data.image}`; $("out").hidden = false; $("empty").hidden = $("tools").hidden = true; }
-      }
-      if (data.type === "complete") { result = data; break; }
-    }
-    if (!result) throw new Error("Kết nối đóng trước khi có ảnh.");
-    const bytes = Uint8Array.from(atob(result.image), c => c.charCodeAt(0));
-    const blob = new Blob([bytes], { type: `image/${result.format}` });
-    const shot = { url: URL.createObjectURL(blob), blob, seed: result.seed, format: result.format };
+    const result = await generate(body, signal, data => {
+      $("bar").max = data.total_steps; $("bar").value = data.step;
+      say(`Bước ${data.step}/${data.total_steps}`);
+      if (data.image) { $("out").src = `data:image/jpeg;base64,${data.image}`; $("out").hidden = false; $("clip").hidden = $("empty").hidden = $("tools").hidden = true; }
+    });
+    const { blob } = result;
+    const shot = { url: URL.createObjectURL(blob), video: result.video && URL.createObjectURL(result.video), blob, seed: result.seed, format: result.format };
     show(shot);
     const thumb = document.createElement("button"), img = new Image();
     thumb.type = "button"; thumb.title = img.alt = `Ảnh seed ${shot.seed}`; img.src = shot.url;
     thumb.append(img); thumb.onclick = () => show(shot);
     $("shots").prepend(thumb);
-    say(`Xong sau ${((Date.now() - start) / 1000).toFixed(1)} giây. ${result.width} × ${result.height}, seed ${result.seed}, ${Math.round(blob.size / 1024)} KB`);
-    log(`complete  ${JSON.stringify({ ...result, image: `<${result.image.length} ký tự>` })}`);
+    say(`Xong sau ${((Date.now() - start) / 1000).toFixed(1)} giây. ${result.width} × ${result.height}, seed ${result.seed}, ${Math.round((result.video || blob).size / 1024)} KB`);
+    log(`complete  ${JSON.stringify({ ...result, image: `<${result.image.length} ký tự>`, video: result.video?.size })}`);
   } catch (error) {
     const text = signal.aborted ? "Đã hủy." : error.message;
     say(text, !signal.aborted); log(text);
-    if (current) show(current); else { $("out").hidden = true; $("empty").hidden = false; }
+    if (current) show(current); else { $("out").hidden = $("clip").hidden = true; $("empty").hidden = false; }
   }
   job = null;
   busy(false);
@@ -328,8 +466,415 @@ $("form").onsubmit = async event => {
 $("cancel").onclick = () => job?.abort();
 $("stop").onclick = async () => { try { await control("/stop", {}); say("Đã gửi lệnh dừng model."); } catch (error) { say(error.message, true); } };
 $("keep").onclick = () => { $("seed").value = current.seed; say(`Đã giữ seed ${current.seed}.`); };
-$("reuse").onclick = async () => { files.image = await toBase64(current.blob); $("image").value = ""; $("image").closest("details").open = true; say("Ảnh này sẽ là ảnh gốc cho lần tạo tiếp theo."); };
+$("reuse").onclick = async () => { files.image = await toBase64(current.blob); original = current.blob; $("image").value = ""; $("image").closest("details").open = true; say("Ảnh này sẽ là ảnh gốc cho lần tạo tiếp theo."); };
 $("copy").onclick = async () => { try { await navigator.clipboard.writeText($("curl").textContent); say("Đã sao chép lệnh."); } catch { say("Trình duyệt chặn sao chép. Hãy bôi đen lệnh để chép.", true); } };
+
+// ---- Upscale ----
+function report(id, text, bad = false) { $(id).textContent = text; $(id).className = bad ? "bad" : ""; }
+async function rgbOf(blob) {
+  const bitmap = await createImageBitmap(blob), canvas = document.createElement("canvas");
+  canvas.width = bitmap.width; canvas.height = bitmap.height;
+  const context = canvas.getContext("2d");
+  context.drawImage(bitmap, 0, 0);
+  const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  const pixels = new Uint8Array(canvas.width * canvas.height * 3);
+  for (let i = 0, j = 0; i < rgba.length; i += 4) { pixels[j++] = rgba[i]; pixels[j++] = rgba[i + 1]; pixels[j++] = rgba[i + 2]; }
+  return { pixels, width: canvas.width, height: canvas.height };
+}
+const upscaleHeaders = (image, path) => ({ "Content-Type": "application/octet-stream", "X-Image-Width": `${image.width}`, "X-Image-Height": `${image.height}`, "X-Upscaler-Path": path });
+async function upscaleImage(image, path, signal) {
+  try { return (await image8081("/upscale", { method: "POST", headers: upscaleHeaders(image, path), body: image.pixels, signal })).blob(); }
+  catch (error) {
+    // Still answering, so it is the browser that held this request back.
+    if (error.network) error.blocked = await fetch(`http://${host}:8081/health`, { signal }).then(r => r.ok, () => false);
+    throw error;
+  }
+}
+// The upscaler has a backend of its own; a running image model will do as well.
+async function upscalerReady(signal) {
+  const up = () => fetch(`http://${host}:8081/health`, { signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) }).then(r => r.ok, () => false);
+  if ((await control("/status", null, signal)).state === "running" && await up()) return;
+  await control("/select", { model_id: "__upscaler__" }, signal);
+  for (let i = 0; i < 60; i++) {
+    await wait(1000, signal);
+    const status = await control("/status", null, signal);
+    if (status.state === "error") throw new Error(status.message);
+    if (status.state === "running" && await up()) return;
+  }
+  throw new Error("Bộ phóng to không khởi động được sau 60 giây.");
+}
+async function upscaleNow(blob) {
+  if (!blob) return report("upMsg", "Hãy chọn ảnh trước.", true);
+  if (job || testing) return report("upMsg", "Đang có việc khác chạy. Hãy đợi xong.", true);
+  $("upGo").disabled = $("upLast").disabled = true;
+  try {
+    report("upMsg", "Đang phóng to…");
+    const image = await rgbOf(blob), path = $("upscaler").value;
+    $("upRaw").href = URL.createObjectURL(new Blob([image.pixels])); $("upRaw").hidden = $("upCurl").hidden = false;
+    const heads = Object.entries(upscaleHeaders(image, path)).map(([k, v]) => `-H '${k}: ${v}'`).join(" ");
+    $("upCurl").textContent = `curl http://${host}:8081/upscale ${heads} --data-binary @image.rgb -o upscaled.jpg`;
+    await upscalerReady(AbortSignal.timeout(90000));
+    const result = await upscaleImage(image, path);
+    $("upOut").src = URL.createObjectURL(result); $("upOut").hidden = false;
+    report("upMsg", `Xong, ${Math.round(result.size / 1024)} KB.`);
+  } catch (error) {
+    report("upMsg", error.blocked ? "Trình duyệt chặn yêu cầu này (CORS). Hãy tải file pixel rồi chạy lệnh curl bên dưới." : error.message, true);
+  }
+  $("upGo").disabled = false; $("upLast").disabled = !current;
+}
+$("upGo").onclick = () => upscaleNow($("upFile").files[0]);
+$("upLast").onclick = () => upscaleNow(current?.blob);
+
+// ---- Audio ----
+let lastSpeech = null, audioInfo = [], audioTimer = 0;
+const STATES = { notdownloaded: "Chưa tải", downloading: "Đang tải", downloaded: "Đã tải, chưa nạp", loading: "Đang nạp", loaded: "Đã nạp", unloading: "Đang gỡ", error: "Lỗi" };
+const stateName = m => STATES[m.state.replaceAll("_", "")] || m.state;
+async function audio(path, options = {}) {
+  let response;
+  try { response = await fetch(`http://${host}:8082${path}`, options); }
+  catch (error) {
+    if (options.signal?.aborted) throw error;
+    log(`8082 ${path}  không kết nối được`);
+    throw Object.assign(new Error("Không gọi được cổng 8082. Cần app bản v77 trở lên và Host Mode đang bật."), { network: true });
+  }
+  if (path !== "/models") log(`8082 ${options.method || "GET"} ${path}  ${response.status}`);
+  if (response.ok) return response;
+  const text = await response.text();
+  let code = "", message = text;
+  try {
+    const e = JSON.parse(text);
+    // The /v1 routes nest their error; the others do not.
+    [code, message] = typeof e.error === "object" ? [e.error.code, e.error.message] : [e.error, e.message];
+  } catch { /* not JSON */ }
+  throw Object.assign(new Error(`HTTP ${response.status} ${code}: ${message}`), { status: response.status, code, retry: response.headers.get("Retry-After") });
+}
+const post = (body, signal, headers) => ({ method: "POST", body, signal, headers });
+async function refreshAudio() {
+  clearTimeout(audioTimer);
+  if (!host) return report("audioMsg", "Hãy kết nối trước.", true);
+  try { audioInfo = (await (await audio("/models")).json()).models; }
+  catch (error) { audioInfo = []; $("audioModels").replaceChildren(); return report("audioMsg", error.message, true); }
+  report("audioMsg", "");
+  $("audioModels").replaceChildren(...audioInfo.map(m => {
+    const row = document.createElement("div"), name = document.createElement("span");
+    row.className = "acts"; row.style.alignItems = "center"; row.style.marginBottom = "8px";
+    name.style.flex = "1 1 240px";
+    const part = m.state === "downloading" ? ` ${Math.floor(100 * m.downloaded_bytes / m.total_bytes)}%` : "";
+    name.textContent = `${m.id} (${m.type.toUpperCase()}, ${Math.round(m.total_bytes / 1e6)} MB): ${stateName(m)}${part}`;
+    row.append(name);
+    for (const [action, label, able] of [["download", "Tải", !m.downloaded], ["load", "Nạp", m.downloaded && !m.loaded], ["unload", "Gỡ", m.loaded]]) {
+      const button = document.createElement("button");
+      button.textContent = label; button.disabled = !able || /ing$/.test(m.state);
+      button.onclick = async () => {
+        button.disabled = true; report("audioMsg", `${label} ${m.id}…`);
+        try { await audio(`/models/${m.id}/${action}`, { method: "POST" }); await refreshAudio(); }
+        catch (error) { await refreshAudio(); report("audioMsg", error.message, true); }
+      };
+      row.append(button);
+    }
+    return row;
+  }));
+  const voices = audioInfo.flatMap(m => m.voices || []), chosen = $("voice").value;
+  $("voice").replaceChildren(new Option("Mặc định", ""), ...voices.map(v => new Option(v)));
+  $("voice").value = voices.includes(chosen) ? chosen : "";
+  if (audioInfo.some(m => /ing$/.test(m.state))) audioTimer = setTimeout(refreshAudio, 1500);
+}
+$("audioRefresh").onclick = refreshAudio;
+
+async function decodeSound(blob) {
+  const sound = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await blob.arrayBuffer());
+  const context = new OfflineAudioContext(1, Math.ceil(sound.duration * 16000), 16000), source = context.createBufferSource();
+  source.buffer = sound; source.connect(context.destination); source.start();
+  return (await context.startRendering()).getChannelData(0);
+}
+function wavOf(pcm16, rate) {
+  const view = new DataView(new ArrayBuffer(44)), text = (at, t) => [...t].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF"); view.setUint32(4, 36 + pcm16.byteLength, true); text(8, "WAVEfmt "); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, "data"); view.setUint32(40, pcm16.byteLength, true);
+  return new Blob([view, pcm16], { type: "audio/wav" });
+}
+const to16 = samples => Int16Array.from(samples, x => Math.max(-1, Math.min(1, x)) * 32767);
+const PCM = { "X-Audio-Format": "pcm_f32le", "X-Sample-Rate": "16000", "X-Channels": "1" };
+async function speech(family, text, { voice, speed = 1, stream = false, signal } = {}) {
+  const [path, body] = family === "native"
+    ? [stream ? "/tts/stream" : "/tts/synthesize", { text, voice, speed }]
+    : ["/v1/audio/speech", { model: "kokoro", input: text, voice, speed, response_format: stream ? "pcm" : "wav" }];
+  const start = performance.now(), response = await audio(path, post(JSON.stringify(body), signal));
+  if (!stream) return { blob: await response.blob() };
+  const chunks = [], reader = response.body.getReader();
+  let first = 0;
+  for (let part; !(part = await reader.read()).done;) { first ||= performance.now() - start; chunks.push(part.value); }
+  const rate = +response.headers.get("X-Sample-Rate");
+  return { blob: wavOf(await new Blob(chunks).arrayBuffer(), rate), first, rate };
+}
+async function transcript(family, samples, { format = "json", stream = false, signal } = {}) {
+  if (family === "native") {
+    const response = await audio(stream ? "/asr/stream" : "/asr/transcribe", post(samples, signal, PCM));
+    if (!stream) return { text: (await response.json()).text };
+    let partials = 0;
+    for await (const { name, data } of events(response)) {
+      if (name === "error") throw new Error(`${data.error}: ${data.message}`);
+      if (name === "final") return { text: data.text, partials };
+      partials++;
+    }
+    throw new Error("Luồng kết thúc mà không có kết quả cuối.");
+  }
+  const form = new FormData();
+  form.append("file", wavOf(to16(samples), 16000), "audio.wav");
+  form.append("model", "parakeet"); form.append("response_format", format);
+  const response = await audio("/v1/audio/transcriptions", post(form, signal));
+  if (format === "text") return { text: await response.text() };
+  const json = await response.json();
+  return { text: json.text, json };
+}
+async function act(button, out, work) {
+  if (!host) return report(out, "Hãy kết nối trước.", true);
+  $(button).disabled = true; report(out, "Đang chạy…");
+  const start = performance.now();
+  try { const text = await work(); report(out, `${text} (${((performance.now() - start) / 1000).toFixed(2)} giây)`); }
+  catch (error) { report(out, error.message, true); }
+  $(button).disabled = false;
+}
+const spoken = stream => async () => {
+  const result = await speech($("family").value, $("text").value, { voice: $("voice").value || undefined, speed: +$("speed").value || 1, stream });
+  lastSpeech = result.blob;
+  $("player").src = URL.createObjectURL(lastSpeech); $("player").hidden = false;
+  return stream ? `Âm thanh đầu tiên sau ${(result.first / 1000).toFixed(2)} giây, xong` : "Xong";
+};
+$("speak").onclick = () => act("speak", "ttsMsg", spoken(false));
+$("speakStream").onclick = () => act("speakStream", "ttsMsg", spoken(true));
+const heard = (blob, stream) => async () => {
+  if (!blob()) throw new Error("Chưa có âm thanh. Hãy chọn file, hoặc bấm “Đọc” ở trên.");
+  $("asrOut").hidden = true;
+  const samples = await decodeSound(blob()).catch(() => { throw new Error("Trình duyệt không đọc được file âm thanh này."); });
+  const result = await transcript(stream ? "native" : $("family").value, samples, { format: $("tformat").value, stream });
+  $("asrOut").textContent = result.json?.segments ? JSON.stringify(result.json, null, 2) : result.text || "(không nghe thấy lời nói)";
+  $("asrOut").hidden = false;
+  return stream ? `Nhận ${result.partials} kết quả tạm, xong` : "Xong";
+};
+$("hear").onclick = () => act("hear", "asrMsg", heard(() => $("sound").files[0]));
+$("hearLast").onclick = () => act("hearLast", "asrMsg", heard(() => lastSpeech));
+$("hearStream").onclick = () => act("hearStream", "asrMsg", heard(() => $("sound").files[0] || lastSpeech, true));
+const LONG = "This is a longer text that takes a while to read out loud. ".repeat(5);
+async function sideBySide(family, samples, signal) {
+  const start = performance.now(), took = {};
+  const timed = (name, work) => work.then(() => { took[name] = (performance.now() - start) / 1000; });
+  await Promise.all([timed("tts", speech(family, LONG, { signal })), timed("asr", transcript(family, samples, { signal }))]);
+  return took;
+}
+$("both").onclick = () => act("both", "bothMsg", async () => {
+  if (!lastSpeech) throw new Error("Hãy bấm “Đọc” ở trên trước.");
+  const took = await sideBySide($("family").value, await decodeSound(lastSpeech));
+  return `ASR xong sau ${took.asr.toFixed(2)} giây, TTS xong sau ${took.tts.toFixed(2)} giây. Tổng`;
+});
+$("clearLog").onclick = () => { $("log").textContent = ""; };
+
+// ---- Test everything ----
+var testing = null;
+let rows = [];
+class Skip extends Error {}
+const skip = why => { throw new Skip(why); };
+const must = (ok, why) => { if (!ok) throw new Error(why); };
+const LABEL = { run: "Đang chạy", pass: "Đạt", fail: "Lỗi", skip: "Bỏ qua" };
+function heading(text) { const tr = $("results").tBodies[0].insertRow(), th = document.createElement("th"); th.colSpan = 4; th.textContent = text; tr.append(th); rows.push({ heading: text }); }
+async function check(name, work) {
+  testing.signal.throwIfAborted();
+  const tr = $("results").tBodies[0].insertRow(), cells = [0, 1, 2, 3].map(() => tr.insertCell()), start = performance.now();
+  const put = (state, detail = "") => { cells[0].textContent = LABEL[state]; cells[0].className = state; cells[3].textContent = detail; };
+  cells[1].textContent = name; put("run");
+  const row = { name, state: "pass", detail: "" };
+  try { row.detail = await work(testing.signal) || ""; }
+  catch (error) {
+    if (testing.signal.aborted) { put("skip", "Đã dừng"); rows.push({ name, state: "skip", detail: "Đã dừng" }); throw error; }
+    row.detail = error.message;
+    // A model without the feature says so; that is no defect.
+    row.state = error instanceof Skip || /not (available|supported)/.test(error.message) ? "skip" : "fail";
+  }
+  row.seconds = (performance.now() - start) / 1000;
+  put(row.state, row.detail); cells[2].textContent = `${row.seconds.toFixed(1)} s`;
+  rows.push(row); tally();
+  return row.state === "pass";
+}
+// Passes when the request is refused the way it should be.
+async function refused(work, status, code) {
+  try { await work(); } catch (error) {
+    if (testing.signal.aborted || error.status === undefined) throw error;
+    must(error.status === status && (!code || error.code === code), `Cần ${status} ${code || ""}, nhận được: ${error.message}`);
+    return `${status} ${error.code || error.message}`;
+  }
+  throw new Error(`Cần lỗi ${status} nhưng yêu cầu lại thành công`);
+}
+function tally(done = "Đang chạy…") {
+  const count = state => rows.filter(r => r.state === state).length;
+  $("summary").textContent = `${done} ${count("pass")} đạt, ${count("fail")} lỗi, ${count("skip")} bỏ qua.`;
+}
+async function testControl() {
+  heading("Điều khiển (8808)");
+  await check("GET /info", async s => { const i = await control("/info", null, s); must(i.app === "localdream", "Không phải Local Dream"); return `${i.device}, ${i.version}`; });
+  await check("GET /models", async s => { catalog = await control("/models", null, s); return `${catalog.models.length} model, ${catalog.upscalers.length} bộ phóng to, img2img ${catalog.use_img2img ? "bật" : "tắt"}`; });
+  await check("GET /status", async s => (await control("/status", null, s)).state);
+  await check("POST /select từ chối model không tồn tại", async s => {
+    try { await control("/select", { model_id: "no-such-model" }, s); } catch (error) { must(/not found/.test(error.message), error.message); return "model not found"; }
+    throw new Error("Model không tồn tại lại được chấp nhận");
+  });
+}
+async function checkImage(blob, width, height) {
+  const bitmap = await createImageBitmap(blob);
+  must(!width || (bitmap.width === width && bitmap.height === height), `Ảnh ${bitmap.width}×${bitmap.height}, cần ${width}×${height}`);
+  return `${bitmap.width}×${bitmap.height}, ${Math.round(blob.size / 1024)} KB`;
+}
+async function testImage() {
+  const m = models.find(x => x.id === $("autoModel").value);
+  heading(`Ảnh và video (8081)${m ? `: ${m.name}` : ""}`);
+  if (!m) return void await check("Model tạo ảnh", () => skip("Điện thoại chưa có model tạo ảnh"));
+  const video = VIDEO.test(m.dit_kind), list = !fixed(m) && m.resolutions[0];
+  const [width, height] = fixed(m) ? [1024, 1024] : video ? [256, 256] : list || (m.dit_kind ? [512, 512] : [m.generation_size, m.generation_size]);
+  if (!await check(`Nạp model ở ${width}×${height}`, s => load(m.id, width, height, s))) return;
+  // Few steps: this checks the interface, not the looks.
+  const base = { prompt: "a red apple on a wooden table", negative_prompt: "", steps: Math.min(4, Math.max(1, Math.round(m.defaults.steps))), cfg: m.defaults.cfg, scheduler: m.defaults.scheduler, width, height, seed: 7, output_format: "png" };
+  await check("GET /health", async s => { await image8081("/health", { signal: s }); });
+  await check("POST /tokenize", async s => { const t = await tokenize(base.prompt, s); must(t.count > 0, "Không đếm được token"); return `${t.count} token`; });
+  let made = null;
+  if (video) {
+    await check("Tạo video 5 khung hình", async s => { const r = await generate({ ...base, video_frames: 5 }, s); must(r.video?.size > 0, "Không có dữ liệu video"); return `MP4 ${Math.round(r.video.size / 1024)} KB`; });
+    await check("Từ chối số khung hình sai", s => refused(() => generate({ ...base, video_frames: 6 }, s), 400));
+  } else {
+    await check("Chữ thành ảnh, có tiến độ", async s => {
+      const r = await generate(base, s);
+      made = r.blob;
+      must(r.steps > 0, "Không có sự kiện tiến độ"); must(r.seed === 7, `Seed trả về là ${r.seed}, cần 7`);
+      return `${await checkImage(made, width, height)}, ${r.steps} bước`;
+    });
+    const source = made && await toBase64(made);
+    const need = () => { if (!source) skip("Không có ảnh từ bước trước"); if (!catalog.use_img2img) skip("img2img đang tắt trong cài đặt app"); };
+    await check("Ảnh xem trước, định dạng JPEG", async s => { let seen = 0; const r = await generate({ ...base, output_format: "jpeg", show_diffusion_process: true, preview_format: "jpeg" }, s, p => { if (p.image) seen++; }); must(r.format === "jpeg", "Không trả JPEG"); must(seen, "Không có ảnh xem trước"); return `${seen} ảnh xem trước`; });
+    await check("Ảnh thành ảnh (img2img)", async s => { need(); return checkImage((await generate({ ...base, image: source, denoise_strength: 0.6 }, s)).blob, width, height); });
+    await check("Vẽ lại một vùng (inpaint)", async s => {
+      need();
+      const canvas = document.createElement("canvas"), c = canvas.getContext("2d");
+      canvas.width = width; canvas.height = height; c.fillRect(0, 0, width, height); c.fillStyle = "#fff"; c.fillRect(width / 4, height / 4, width / 2, height / 2);
+      return checkImage((await generate({ ...base, image: source, mask: canvas.toDataURL("image/png").split(",")[1], denoise_strength: 0.6 }, s)).blob, width, height);
+    });
+    await check("Tỉ lệ ảnh 16:9", async s => { if (!fixed(m)) skip("Chỉ dành cho SDXL và Anima"); need(); return checkImage((await generate({ ...base, aspect_ratio: "16:9" }, s)).blob, 1024, 576); });
+    await check("Ảnh tham chiếu", async s => { if (!EDIT.test(m.dit_kind)) skip("Chỉ dành cho FLUX.2 klein và Qwen"); need(); return checkImage((await generate({ ...base, reference_images: [source] }, s)).blob, width, height); });
+    await check("Ultrafix", async s => {
+      if (m.dit_kind || m.is_anima || m.run_on_cpu) skip("Model này không hỗ trợ"); need();
+      const tile = fixed(m) ? 1024 : Math.max(width, height), big = Math.max(tile, 512);
+      return checkImage((await generate({ ...base, image: source, width: big, height: big, ultrafix: true, tile_size: tile, denoise_strength: 0.3 }, s)).blob, big, big);
+    });
+  }
+  await check("Từ chối yêu cầu thiếu prompt", s => refused(() => generate({ steps: 1 }, s), 400));
+  await check("Hủy giữa chừng rồi vẫn dùng được", async s => {
+    const stop = new AbortController();
+    try { await generate({ ...base, steps: 20, ...(video && { video_frames: 5 }) }, AbortSignal.any([s, stop.signal]), () => stop.abort()); must(false, "Tạo xong trước khi kịp hủy"); }
+    catch (error) { if (!stop.signal.aborted) throw error; }
+    s.throwIfAborted();
+    await tokenize("still alive", s);
+  });
+  await check("Phóng to 4 lần (/upscale)", async s => {
+    const up = catalog.upscalers[0];
+    if (!up) skip("Chưa cài bộ phóng to");
+    const image = { pixels: new Uint8Array(192 * 192 * 3).fill(128), width: 192, height: 192 };
+    try { return await checkImage(await upscaleImage(image, up.path, s), 768, 768); }
+    catch (error) { if (error.blocked) skip("Trình duyệt chặn (CORS). Thử bằng curl ở tab Phóng to"); throw error; }
+  });
+  await check("POST /stop", async s => {
+    await control("/stop", { model_id: m.id }, s);
+    for (let i = 0; i < 30; i++) { if ((await control("/status", null, s)).state === "idle") return; await wait(500, s); }
+    throw new Error("Model vẫn chưa dừng sau 15 giây");
+  });
+}
+const words = text => text.toLowerCase().replace(/[^a-z ]/g, "").trim();
+async function testAudio() {
+  heading("Âm thanh (8082)");
+  if (!await check("GET /health", async s => { const h = await (await audio("/health", { signal: s })).json(); must(h.status === "ok", "Trạng thái không phải ok"); })) return;
+  let info = [];
+  const read = async s => { info = (await (await audio("/models", { signal: s })).json()).models; };
+  await check("GET /models", async s => { await read(s); return info.map(m => `${m.id}: ${stateName(m)}`).join(", "); });
+  await check("GET /v1/models", async s => { const l = await (await audio("/v1/models", { signal: s })).json(); must(l.object === "list", "Sai cấu trúc"); return l.data.map(m => m.id).join(", ") || "chưa tải model nào"; });
+  await check("Từ chối model không tồn tại", s => refused(() => audio("/models/nope/load", post("", s)), 404, "MODEL_NOT_FOUND"));
+  const asr = info.find(m => m.type === "asr"), tts = info.find(m => m.type === "tts"), before = info.filter(m => m.loaded).map(m => m.id);
+  const ready = {};
+  for (const m of [asr, tts]) if (m) ready[m.type] = await check(`Nạp ${m.id}`, async s => {
+    if (!m.downloaded) skip("Chưa tải model. Bấm Tải ở tab Âm thanh");
+    must((await (await audio(`/models/${m.id}/load`, post("", s))).json()).loaded, "Chưa nạp được");
+  });
+  const needs = (...kinds) => { for (const k of kinds) if (!ready[k]) skip(`Cần model ${k.toUpperCase()} đã nạp`); };
+  const said = "The quick brown fox jumps over the lazy dog.";
+  let samples = null, clip = null;
+  const sound = () => samples || skip("Không có âm thanh từ bước đọc");
+  for (const family of ["native", "openai"]) {
+    const at = family === "native" ? ["/tts/synthesize", "/tts/stream", "/asr/transcribe"] : ["/v1/audio/speech (WAV)", "/v1/audio/speech (PCM)", "/v1/audio/transcriptions"];
+    await check(at[0], async s => { needs("tts"); clip = (await speech(family, said, { signal: s })).blob; samples = await decodeSound(clip); must(samples.length > 16000, "Âm thanh quá ngắn"); return `${(samples.length / 16000).toFixed(1)} giây âm thanh`; });
+    await check(at[1], async s => { needs("tts"); const r = await speech(family, LONG, { stream: true, signal: s }); must(r.rate > 0, "Thiếu X-Sample-Rate"); return `âm thanh đầu tiên sau ${(r.first / 1000).toFixed(2)} giây, ${r.rate} Hz`; });
+    await check(at[2], async s => { needs("asr"); const { text } = await transcript(family, sound(), { signal: s }); must(words(text) === words(said), `Nghe thành: ${text}`); return text; });
+  }
+  await check("/asr/stream (SSE)", async s => { needs("asr"); const r = await transcript("native", sound(), { stream: true, signal: s }); must(r.partials > 0, "Không có kết quả tạm"); must(words(r.text) === words(said), `Nghe thành: ${r.text}`); return `${r.partials} kết quả tạm`; });
+  await check("/v1/audio/transcriptions: verbose_json, text", async s => {
+    needs("asr"); const v = await transcript("openai", sound(), { format: "verbose_json", signal: s });
+    must(v.json.segments?.length && v.json.duration > 0, "Thiếu segments hoặc duration");
+    must(words((await transcript("openai", samples, { format: "text", signal: s })).text) === words(said), "Bản text khác bản JSON"); return `${v.json.segments.length} đoạn`;
+  });
+  await check("Đổi giọng và tốc độ", async s => {
+    needs("tts"); const other = tts.voices.find(v => v !== tts.default_voice);
+    const slow = await decodeSound((await speech("native", said, { voice: other, speed: 0.7, signal: s })).blob), fast = await decodeSound((await speech("native", said, { voice: other, speed: 1.5, signal: s })).blob);
+    must(slow.length > fast.length * 1.3, "Tốc độ không có tác dụng"); return `${other}: ${(slow.length / 16000).toFixed(1)} giây ở 0.7×, ${(fast.length / 16000).toFixed(1)} giây ở 1.5×`;
+  });
+  await check("ASR và TTS chạy song song", async s => { needs("asr", "tts"); const t = await sideBySide("native", sound(), s); must(t.asr < t.tts, `ASR phải đợi TTS: ${t.asr.toFixed(1)} giây so với ${t.tts.toFixed(1)} giây`); return `ASR ${t.asr.toFixed(2)} giây, TTS ${t.tts.toFixed(2)} giây`; });
+  await check("Yêu cầu thứ 5 bị báo bận", async s => {
+    needs("tts"); const stop = new AbortController(), all = AbortSignal.any([s, stop.signal]);
+    // The refusal is the only one to come early; the rest is called off then.
+    const busy = await new Promise((ok, no) => {
+      const five = Array.from({ length: 5 }, () => speech("native", LONG, { signal: all }).catch(error => { if (error.status) ok(error); }));
+      Promise.all(five).then(() => no(s.aborted ? s.reason : new Error("Cả 5 yêu cầu đều được nhận")));
+    }).finally(() => stop.abort());
+    must(busy.status === 409 && busy.code === "MODEL_BUSY", busy.message); must(busy.retry, "Thiếu Retry-After"); return `409 MODEL_BUSY, thử lại sau ${busy.retry} giây`;
+  });
+  await check("Hủy giữa chừng rồi vẫn dùng được", async s => {
+    needs("tts"); await speech("openai", LONG, { signal: AbortSignal.any([s, AbortSignal.timeout(500)]) }).catch(() => {}); s.throwIfAborted();
+    for (let i = 0; ; i++) try { await speech("native", "Still here.", { signal: s }); return; } catch (error) { if (error.code !== "MODEL_BUSY" || i > 20) throw error; await wait(500, s); }
+  });
+  await check("Từ chối văn bản trống", s => { needs("tts"); return refused(() => speech("native", "", { signal: s }), 400, "INVALID_REQUEST"); });
+  await check("Từ chối giọng không có", s => { needs("tts"); return refused(() => speech("openai", "Hi", { voice: "alloy", signal: s }), 400, "voice_not_found"); });
+  await check("Từ chối đầu ra MP3", s => refused(() => audio("/v1/audio/speech", post(JSON.stringify({ input: "Hi", response_format: "mp3" }), s)), 400, "unsupported_response_format"));
+  await check("Từ chối file không phải WAV", s => { needs("asr"); const form = new FormData(); form.append("file", new Blob(["ID3 not a wav"]), "a.mp3"); return refused(() => audio("/v1/audio/transcriptions", post(form, s)), 400, "invalid_audio"); });
+  await check("Từ chối thiếu header âm thanh", s => { needs("asr"); return refused(() => audio("/asr/transcribe", post(new Float32Array(16000), s)), 400, "INVALID_REQUEST"); });
+  await check("Từ chối âm thanh quá 12 MiB", s => { needs("asr"); return refused(() => audio("/asr/transcribe", post(new Uint8Array(12 * 1024 * 1024 + 4), s, PCM)), 413, "PAYLOAD_TOO_LARGE"); });
+  for (const m of [asr, tts]) if (m) await check(`Gỡ ${m.id}, báo chưa nạp, trả lại trạng thái cũ`, async s => {
+    needs(m.type);
+    const unload = async () => {
+      for (let i = 0; ; i++) try { return await (await audio(`/models/${m.id}/unload`, post("", s))).json(); }
+      catch (error) { if (error.code !== "MODEL_BUSY" || i > 20) throw error; await wait(500, s); }
+    };
+    must(!(await unload()).loaded, "Model vẫn còn nạp");
+    const result = await refused(() => m.type === "asr" ? transcript("native", samples || new Float32Array(16000), { signal: s }) : speech("native", "Hi", { signal: s }), 409, "MODEL_NOT_LOADED");
+    if (before.includes(m.id)) await audio(`/models/${m.id}/load`, post("", s));
+    return result;
+  });
+}
+$("runAll").onclick = async () => {
+  if (job || testing) return;
+  const groups = [["g-control", testControl], ["g-image", testImage], ["g-audio", testAudio]].filter(([id]) => $(id).checked);
+  if (!groups.length) { $("summary").textContent = "Hãy chọn ít nhất một nhóm."; return; }
+  testing = new AbortController(); rows = [];
+  $("results").tBodies[0].replaceChildren(); $("results").hidden = false; $("report").hidden = true;
+  $("stopAll").hidden = false; $("runAll").disabled = $("go").disabled = $("connect").disabled = $("stop").disabled = true;
+  let done = "Xong.";
+  try { for (const [, run] of groups) await run(); }
+  catch (error) { done = testing.signal.aborted ? "Đã dừng." : `Dừng vì lỗi của trang: ${error.message}.`; }
+  testing = null;
+  tally(done);
+  $("stopAll").hidden = true; $("report").hidden = false;
+  $("runAll").disabled = $("connect").disabled = $("stop").disabled = false; $("go").disabled = !models.length;
+  await refreshAudio();
+};
+$("stopAll").onclick = () => testing?.abort();
+$("report").onclick = async () => {
+  const text = [$("link").textContent, $("summary").textContent, ...rows.map(r => r.heading ? `\n${r.heading}` : `[${LABEL[r.state]}] ${r.name}${r.seconds === undefined ? "" : ` (${r.seconds.toFixed(1)} s)`}${r.detail ? `: ${r.detail}` : ""}`)].join("\n");
+  try { await navigator.clipboard.writeText(text); $("report").textContent = "Đã sao chép"; setTimeout(() => { $("report").textContent = "Sao chép báo cáo"; }, 2000); }
+  catch { $("log").textContent += `\n${text}\n`; $("summary").textContent += " Trình duyệt chặn sao chép; báo cáo nằm ở tab Nhật ký."; }
+};
 if ($("ip").value) $("conn").requestSubmit();
 </script>
 </body>
