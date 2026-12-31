@@ -102,7 +102,7 @@ class RemoteHostServer(
                 } else {
                     route(request)
                 }
-                writeResponse(socket, response)
+                writeResponse(socket, response, request)
             }
         } catch (e: Exception) {
             Log.w(TAG, "request handling failed: ${e.message}")
@@ -113,6 +113,8 @@ class RemoteHostServer(
         val method: String,
         val path: String,
         val body: JSONObject,
+        val origin: String?,
+        val requestedHeaders: String?,
     )
 
     private fun parseRequest(input: InputStream): Request? {
@@ -124,13 +126,17 @@ class RemoteHostServer(
         val path = parts[1].substringBefore('?')
 
         var contentLength = 0
+        var origin: String? = null
+        var requestedHeaders: String? = null
         while (true) {
             val line = readLine(input) ?: return null
             if (line.isEmpty()) break
             val name = line.substringBefore(':').trim().lowercase()
             val value = line.substringAfter(':').trim()
-            if (name == "content-length") {
-                contentLength = value.toIntOrNull() ?: 0
+            when (name) {
+                "content-length" -> contentLength = value.toIntOrNull() ?: 0
+                "origin" -> origin = value
+                "access-control-request-headers" -> requestedHeaders = value
             }
         }
         if (contentLength > MAX_BODY_BYTES) return null
@@ -151,7 +157,7 @@ class RemoteHostServer(
         } else {
             JSONObject()
         }
-        return Request(method, path, body)
+        return Request(method, path, body, origin, requestedHeaders)
     }
 
     // Reads one CRLF/LF-terminated header line as ISO-8859-1 (headers are
@@ -195,7 +201,7 @@ class RemoteHostServer(
         }
     }
 
-    private fun writeResponse(socket: Socket, response: Response) {
+    private fun writeResponse(socket: Socket, response: Response, request: Request?) {
         // A 204 must not carry a body, and Content-Type on it is meaningless.
         val noContent = response.code == 204
         val body = if (noContent) {
@@ -205,7 +211,12 @@ class RemoteHostServer(
         }
         val output = socket.getOutputStream()
         output.write(
-            responseHead(response.code, body.size).toByteArray(StandardCharsets.ISO_8859_1),
+            responseHead(
+                response.code,
+                body.size,
+                request?.origin,
+                request?.requestedHeaders,
+            ).toByteArray(StandardCharsets.ISO_8859_1),
         )
         if (!noContent) {
             output.write(body)
@@ -237,7 +248,12 @@ class RemoteHostServer(
 // Kept outside the class so it holds no socket state: the wire format is then
 // assertable from a plain JVM test, which is otherwise only observable by
 // opening a browser against a running device.
-internal fun responseHead(code: Int, bodySize: Int): String {
+internal fun responseHead(
+    code: Int,
+    bodySize: Int,
+    requestOrigin: String? = null,
+    requestedHeaders: String? = null,
+): String {
     val reason = when (code) {
         200 -> "OK"
         204 -> "No Content"
@@ -246,11 +262,31 @@ internal fun responseHead(code: Int, bodySize: Int): String {
         404 -> "Not Found"
         else -> "Error"
     }
+    // Echo the requesting origin when present (including the opaque "null"
+    // origin used by file:// pages). This avoids relying on wildcard handling
+    // in browser private-network checks while keeping non-browser clients valid.
+    val allowOrigin = requestOrigin?.takeIf {
+        it == "null" || (it.startsWith("http://") || it.startsWith("https://")) &&
+            '\r' !in it && '\n' !in it
+    } ?: "*"
+    val safeRequestedHeaders = requestedHeaders
+        ?.split(',')
+        ?.map { it.trim() }
+        ?.filter { it.matches(Regex("[A-Za-z0-9-]+")) }
+        ?.distinct()
+        ?.joinToString(", ")
+        .orEmpty()
+    val allowHeaders = listOf("Content-Type", "Authorization", "Accept", "X-Requested-With")
+        .plus(safeRequestedHeaders.split(", ").filter { it.isNotBlank() })
+        .distinct()
+        .joinToString(", ")
     return buildString {
         append("HTTP/1.1 $code $reason\r\n")
-        append("Access-Control-Allow-Origin: *\r\n")
-        append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
-        append("Access-Control-Allow-Headers: Content-Type, Authorization\r\n")
+        append("Access-Control-Allow-Origin: $allowOrigin\r\n")
+        append("Vary: Origin, Access-Control-Request-Headers, Access-Control-Request-Private-Network\r\n")
+        append("Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS\r\n")
+        append("Access-Control-Allow-Headers: $allowHeaders\r\n")
+        append("Access-Control-Expose-Headers: Content-Type, Content-Length\r\n")
         append("Access-Control-Max-Age: 86400\r\n")
         append("Access-Control-Allow-Private-Network: true\r\n")
         if (code == 204) {
