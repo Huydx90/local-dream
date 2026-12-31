@@ -6,7 +6,7 @@ import android.util.Base64
 import com.google.mediapipe.tasks.audio.audiotranscriber.AudioTranscriberResult
 import com.google.mediapipe.tasks.audio.texttospeech.AudioResult
 import io.github.xororz.localdream.data.AudioModelStorage
-import io.github.xororz.localdream.remote.AudioHostServer
+import io.github.xororz.localdream.remote.AudioHostHandler
 import io.github.xororz.localdream.service.AudioModelDownloadService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -21,7 +21,7 @@ class AudioHostApiHandler(
     context: Context,
     private val parakeet: ParakeetRuntime,
     private val kokoro: KokoroRuntime,
-) : AudioHostServer.Handler {
+) : AudioHostHandler {
     private val appContext = context.applicationContext
     private val asrLock = Any()
 
