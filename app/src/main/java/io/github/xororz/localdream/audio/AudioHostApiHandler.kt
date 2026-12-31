@@ -153,7 +153,7 @@ class AudioHostApiHandler(
         val segments = JSONArray()
         finalized.values.forEach { segments.put(it) }
         val transcript = finalized.values
-            .mapNotNull { it.optString("transcript").takeIf(String::isNotBlank) }
+            .mapNotNull { it.optString("transcript").takeIf { it.isNotBlank() } }
             .joinToString(" ")
             .ifBlank { latestText }
 
