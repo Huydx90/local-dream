@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Local Dream · Audio API Test</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+  body { margin: 0; background: #101318; color: #edf1f7; }
+  main { max-width: 760px; margin: auto; padding: 20px; }
+  h1 { font-size: 1.45rem; margin: 0 0 6px; }
+  p, small { color: #aeb9c8; line-height: 1.5; }
+  section { background: #1a2029; border: 1px solid #303a49; border-radius: 14px; padding: 16px; margin: 14px 0; }
+  label { display: block; font-size: .9rem; margin: 12px 0 6px; color: #c8d2df; }
+  input, textarea, button { box-sizing: border-box; width: 100%; border-radius: 9px; border: 1px solid #465365; background: #111720; color: #edf1f7; padding: 11px; font: inherit; }
+  textarea { min-height: 90px; resize: vertical; }
+  button { background: #315d91; border: 0; font-weight: 650; margin-top: 9px; cursor: pointer; }
+  button.secondary { background: #34404f; }
+  button:disabled { opacity: .45; cursor: wait; }
+  .grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #0b1016; padding: 12px; border-radius: 9px; min-height: 42px; color: #b9d7ff; }
+  audio { width: 100%; margin-top: 10px; }
+  .status { color: #9ed6a5; }
+  @media (max-width: 520px) { main { padding: 14px; } .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Local Dream · Audio API Test</h1>
+  <p>Parakeet ASR + Kokoro TTS on the Android host. Keep the phone and client on the same trusted LAN.</p>
+
+  <section>
+    <h2>Connection</h2>
+    <label for="host">Host base URL</label>
+    <input id="host" value="http://192.168.1.50:8082" autocomplete="url" spellcheck="false">
+    <div class="grid">
+      <button id="health" class="secondary">Check health</button>
+      <button id="models" class="secondary">List models</button>
+    </div>
+    <pre id="connection">Not connected.</pre>
+  </section>
+
+  <section>
+    <h2>Models</h2>
+    <div class="grid">
+      <button data-action="parakeet/download">Download Parakeet</button>
+      <button data-action="kokoro/download">Download Kokoro</button>
+      <button data-action="parakeet/load" class="secondary">Load Parakeet</button>
+      <button data-action="kokoro/load" class="secondary">Load Kokoro</button>
+      <button data-action="parakeet/unload" class="secondary">Unload Parakeet</button>
+      <button data-action="kokoro/unload" class="secondary">Unload Kokoro</button>
+    </div>
+    <pre id="modelState">Model status will appear here.</pre>
+  </section>
+
+  <section>
+    <h2>Parakeet · Speech to text</h2>
+    <p>Record a short English sample, or choose an audio file. The browser decodes it to mono Float32 PCM; the host resamples it to 16 kHz.</p>
+    <div class="grid">
+      <button id="record">Start microphone</button>
+      <button id="stopRecord" class="secondary" disabled>Stop and transcribe</button>
+    </div>
+    <label for="audioFile">Or select an audio file</label>
+    <input id="audioFile" type="file" accept="audio/*">
+    <button id="transcribeFile" class="secondary">Transcribe selected file</button>
+    <pre id="asrOutput">Transcript will appear here.</pre>
+  </section>
+
+  <section>
+    <h2>Kokoro · Text to speech</h2>
+    <label for="ttsText">Text</label>
+    <textarea id="ttsText">Hello! This is Kokoro running locally on my Android phone.</textarea>
+    <label for="voice">Voice ID</label>
+    <input id="voice" value="af_heart">
+    <div class="grid">
+      <button id="synthesize">Synthesize WAV</button>
+      <button id="synthesizeStream" class="secondary">Stream audio chunks</button>
+    </div>
+    <audio id="player" controls></audio>
+    <pre id="ttsOutput">Audio status will appear here.</pre>
+  </section>
+
+  <p><small>Security: API has no authentication or encryption. Do not port-forward 8082 to the Internet. Browser microphone access may require HTTPS or localhost; a plain HTTP LAN page can be blocked by Chrome permissions.</small></p>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const base = () => $("host").value.trim().replace(/\/+$/, "");
+const show = (id, value) => { $(id).textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2); };
+async function request(path, options = {}) {
+  const response = await fetch(base() + path, options);
+  if (!response.ok) throw new Error("HTTP " + response.status + ": " + await response.text());
+  return response;
+}
+$("health").onclick = async () => {
+  try { show("connection", await (await request("/health")).json()); }
+  catch (e) { show("connection", e.message); }
+};
+$("models").onclick = async () => {
+  try { show("modelState", await (await request("/models")).json()); }
+  catch (e) { show("modelState", e.message); }
+};
+document.querySelectorAll("[data-action]").forEach((button) => {
+  button.onclick = async () => {
+    const [model, action] = button.dataset.action.split("/");
+    button.disabled = true;
+    try {
+      const result = await (await request("/models/" + model + "/" + action, { method: "POST" })).json();
+      show("modelState", result);
+    } catch (e) { show("modelState", e.message); }
+    finally { button.disabled = false; }
+  };
+});
+
+let mediaRecorder = null;
+let recordedChunks = [];
+$("record").onclick = async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true } });
+    recordedChunks = [];
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = (event) => { if (event.data.size) recordedChunks.push(event.data); };
+    mediaRecorder.onstop = async () => {
+      stream.getTracks().forEach((track) => track.stop());
+      try {
+        const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType });
+        await transcribeBlob(blob);
+      } catch (e) { show("asrOutput", e.message); }
+    };
+    mediaRecorder.start();
+    $("record").disabled = true;
+    $("stopRecord").disabled = false;
+    show("asrOutput", "Recording…");
+  } catch (e) { show("asrOutput", "Microphone error: " + e.message); }
+};
+$("stopRecord").onclick = () => {
+  if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+  $("record").disabled = false;
+  $("stopRecord").disabled = true;
+};
+$("transcribeFile").onclick = async () => {
+  const file = $("audioFile").files[0];
+  if (!file) return show("asrOutput", "Choose an audio file first.");
+  try { await transcribeBlob(file); }
+  catch (e) { show("asrOutput", e.message); }
+};
+async function transcribeBlob(blob) {
+  show("asrOutput", "Decoding audio…");
+  const context = new AudioContext();
+  try {
+    const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+    const source = decoded.getChannelData(0);
+    const mono = new Float32Array(source);
+    show("asrOutput", "Uploading " + mono.length + " samples at " + decoded.sampleRate + " Hz…");
+    const response = await request("/asr/stream", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "X-Audio-Format": "f32le",
+        "X-Sample-Rate": String(decoded.sampleRate),
+        "X-Channels": "1"
+      },
+      body: mono.buffer
+    });
+    await readSse(response, (event, data) => {
+      if (event === "partial" || event === "segment") {
+        show("asrOutput", data.transcript || data.text || "");
+      } else if (event === "done") {
+        show("asrOutput", data.text || JSON.stringify(data));
+      } else if (event === "error") {
+        show("asrOutput", data.message || "ASR error");
+      }
+    });
+  } finally { await context.close(); }
+}
+async function readSse(response, onEvent) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop();
+    for (const frame of frames) {
+      let event = "message", data = "";
+      frame.split("\n").forEach((line) => {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        if (line.startsWith("data:")) data += line.slice(5).trim();
+      });
+      if (data) onEvent(event, JSON.parse(data));
+    }
+  }
+}
+$("synthesize").onclick = async () => {
+  try {
+    const response = await request("/tts/synthesize", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: $("ttsText").value, voice_id: $("voice").value.trim() || "af_heart" })
+    });
+    const blob = await response.blob();
+    $("player").src = URL.createObjectURL(blob);
+    show("ttsOutput", "WAV ready (" + blob.size + " bytes).");
+  } catch (e) { show("ttsOutput", e.message); }
+};
+$("synthesizeStream").onclick = async () => {
+  const context = new AudioContext();
+  let nextStart = context.currentTime;
+  let totalSamples = 0;
+  try {
+    const response = await request("/tts/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: $("ttsText").value, voice_id: $("voice").value.trim() || "af_heart" })
+    });
+    await readSse(response, (event, data) => {
+      if (event === "audio") {
+        const binary = atob(data.samples_base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const floats = new Float32Array(bytes.buffer);
+        const audio = context.createBuffer(1, floats.length, data.sample_rate_hz);
+        audio.copyToChannel(floats, 0);
+        const source = context.createBufferSource();
+        source.buffer = audio;
+        source.connect(context.destination);
+        const startAt = Math.max(nextStart, context.currentTime + 0.03);
+        source.start(startAt);
+        nextStart = startAt + audio.duration;
+        totalSamples += floats.length;
+        show("ttsOutput", "Streaming… " + totalSamples + " samples");
+      } else if (event === "done") {
+        show("ttsOutput", "Done: " + data.chunks + " chunks, " + data.total_samples + " samples.");
+      } else if (event === "error") {
+        show("ttsOutput", data.message || "TTS error");
+      }
+    });
+  } catch (e) { show("ttsOutput", e.message); }
+  finally { setTimeout(() => context.close(), Math.max(0, (nextStart - context.currentTime) * 1000 + 300)); }
+};
+</script>
+</body>
+</html>
