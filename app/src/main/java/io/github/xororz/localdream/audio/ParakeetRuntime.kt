@@ -9,6 +9,7 @@ import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
 import io.github.xororz.localdream.data.AudioModelStorage
 import io.github.xororz.localdream.data.ModelStorage
+import io.github.xororz.localdream.service.AudioModelDownloadService
 import java.io.File
 import java.io.IOException
 
@@ -52,12 +53,16 @@ class ParakeetRuntime : AutoCloseable {
         snapshot = Snapshot(State.LOADING)
         closeTranscriber()
         val reserved = ModelStorage.unlessMoving {
-            AudioRuntimeRegistry.setLoaded(ENGINE_ID, true)
-            true
+            if (AudioModelDownloadService.isBusy) {
+                false
+            } else {
+                AudioRuntimeRegistry.setLoaded(ENGINE_ID, true)
+                true
+            }
         }
         if (reserved != true) {
             snapshot = Snapshot(State.ERROR, modelName = modelFile.name, error = "Model storage is moving")
-            throw IOException("Cannot load Parakeet while model storage is moving")
+            throw IOException("Cannot load Parakeet while storage is moving or an audio download is active")
         }
 
         try {
