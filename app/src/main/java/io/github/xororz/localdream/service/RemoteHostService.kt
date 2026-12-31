@@ -21,7 +21,7 @@ import io.github.xororz.localdream.data.Model
 import io.github.xororz.localdream.data.ModelRepository
 import io.github.xororz.localdream.data.PatchScanner
 import io.github.xororz.localdream.data.VideoModel
-import io.github.xororz.localdream.remote.AudioHostServer
+import io.github.xororz.localdream.remote.KtorAudioHostServer
 import io.github.xororz.localdream.remote.RemoteCatalog
 import io.github.xororz.localdream.remote.RemoteHostInfo
 import io.github.xororz.localdream.remote.RemoteHostServer
@@ -52,7 +52,7 @@ import org.json.JSONObject
  */
 class RemoteHostService : Service() {
     private var server: RemoteHostServer? = null
-    private var audioServer: AudioHostServer? = null
+    private var audioServer: KtorAudioHostServer? = null
     private var parakeetRuntime: ParakeetRuntime? = null
     private var kokoroRuntime: KokoroRuntime? = null
 
@@ -118,13 +118,13 @@ class RemoteHostService : Service() {
             }
         }
 
-        // The audio API has its own listener, worker pool and MediaPipe task
+        // The audio API has its own Ktor CIO listener and MediaPipe task
         // instances. It must never occupy the 8808 control worker or 8081
         // native image backend listener.
         if (audioServer == null) {
             val parakeet = ParakeetRuntime()
             val kokoro = KokoroRuntime()
-            val newAudioServer = AudioHostServer(
+            val newAudioServer = KtorAudioHostServer(
                 port = RemoteProtocol.AUDIO_PORT,
                 handler = AudioHostApiHandler(applicationContext, parakeet, kokoro),
                 canListen = { LocalNetworkPermission.isGranted(this) },
