@@ -21,7 +21,10 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.ktor.server.routing.route
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -40,6 +43,8 @@ class KtorAudioHostServer(
     private val handler: AudioHostHandler,
     private val canListen: () -> Boolean,
 ) {
+    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     @Volatile
     private var embedded: EmbeddedServer<*, *>? = null
 
@@ -49,7 +54,7 @@ class KtorAudioHostServer(
         if (embedded != null) return
 
         try {
-            embedded = embeddedServer(
+            embedded = serverScope.embeddedServer(
                 factory = CIO,
                 host = "0.0.0.0",
                 port = port,
@@ -165,6 +170,7 @@ class KtorAudioHostServer(
     fun shutdown() {
         embedded?.stop(SHUTDOWN_GRACE_PERIOD_MS, SHUTDOWN_TIMEOUT_MS)
         embedded = null
+        serverScope.cancel()
         Log.i(TAG, "Ktor CIO audio API stopped")
     }
 
