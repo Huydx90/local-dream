@@ -178,7 +178,7 @@ class AudioModelDownloadService : Service() {
 
             _downloadState.value = DownloadState.Installing(model.id)
             updateNotification(model.fileName, part.length(), part.length(), "Installing")
-            AudioModelStorage.install(this, model, part)
+            AudioModelStorage.installVerified(this, model, part)
             finishSuccess(model)
         } catch (e: CancellationException) {
             // Keep the partial file for a later Range resume.
