@@ -49,6 +49,9 @@ class AudioHostApiHandler(
         return JSONObject()
             .put("models", models)
             .put("download", downloadStateJson())
+            .put("kokoro_voices", JSONArray().apply {
+                kokoro.voices.forEach { put(it.voiceId) }
+            })
             .put("runtimes", JSONObject()
                 .put("parakeet", snapshotJson(parakeet.status))
                 .put("kokoro", snapshotJson(kokoro.status)))
