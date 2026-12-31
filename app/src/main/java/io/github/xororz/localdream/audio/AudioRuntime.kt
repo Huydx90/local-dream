@@ -15,13 +15,11 @@ interface AudioRuntime {
 }
 
 interface AsrRuntime : AudioRuntime {
-    /** Sample rate [transcribe] expects. */
-    val sampleRate: Int
-
     /** ISO 639-1 code of the language the model transcribes. */
     val language: String
 
-    fun transcribe(samples: FloatArray): String
+    /** Transcribes mono audio of any usual sample rate; the engine resamples. */
+    fun transcribe(samples: FloatArray, sampleRate: Int): String
 }
 
 interface TtsRuntime : AudioRuntime {
@@ -55,6 +53,9 @@ class AudioException(
     override val message: String,
     val retryAfterSeconds: Int? = null,
     cause: Throwable? = null,
+    // For the OpenAI routes: the field at fault, and a code finer than [error].
+    val param: String? = null,
+    val code: String? = null,
 ) : Exception(message, cause)
 
 /** Threads per engine: half the cores each, so ASR and TTS can run side by side. */

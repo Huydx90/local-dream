@@ -35,8 +35,7 @@ class AudioModelsPageTest {
     private var asr by mutableStateOf(status(AudioModelState.NOT_DOWNLOADED, downloaded = false))
     private val done = mutableListOf<String>()
 
-    private fun status(state: AudioModelState, downloaded: Boolean = true, bytes: Long = 0, error: String? = null) =
-        AudioModelStatus(AudioModels.PARAKEET, state, downloaded, bytes, error)
+    private fun status(state: AudioModelState, downloaded: Boolean = true, bytes: Long = 0, error: String? = null) = AudioModelStatus(AudioModels.PARAKEET, state, downloaded, bytes, error)
 
     private fun button(text: String) = compose.onNode(hasText(text) and hasClickAction())
 

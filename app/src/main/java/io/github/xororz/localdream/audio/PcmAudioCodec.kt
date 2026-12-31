@@ -9,6 +9,7 @@ object PcmAudioCodec {
     const val WAV_HEADER_BYTES = 44
     private const val BYTES_PER_FLOAT = 4
     private const val BYTES_PER_SAMPLE = 2
+    private const val PCM16_SCALE = 32768f
 
     /** Decodes 32-bit little-endian floats. */
     fun decodeFloat32(bytes: ByteArray): FloatArray {
@@ -20,6 +21,16 @@ object PcmAudioCodec {
         ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(samples)
         if (samples.any { !it.isFinite() }) throw invalid("The audio contains NaN or infinite samples.")
         return samples
+    }
+
+    /** Decodes 16-bit little-endian PCM from [offset], mixing [channels] down to one. */
+    fun decodePcm16(bytes: ByteArray, offset: Int, size: Int, channels: Int): FloatArray {
+        val source = ByteBuffer.wrap(bytes, offset, size).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        return FloatArray(size / BYTES_PER_SAMPLE / channels) {
+            var sum = 0
+            repeat(channels) { sum += source.get() }
+            sum / (channels * PCM16_SCALE)
+        }
     }
 
     /** Encodes [samples] as 16-bit little-endian PCM, clipping what is out of range. */

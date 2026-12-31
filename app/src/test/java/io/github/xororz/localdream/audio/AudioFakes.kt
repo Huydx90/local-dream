@@ -47,10 +47,11 @@ internal class FakeAsr : AsrRuntime {
 
     @Volatile var releases = 0
 
+    @Volatile var rate = 0
+
     @Volatile var onLoad: () -> Unit = {}
 
     @Volatile var onTranscribe: (FloatArray) -> String = { "hello" }
-    override val sampleRate = 16_000
     override val language = "en"
     override fun load(modelDir: File) {
         loads++
@@ -61,7 +62,10 @@ internal class FakeAsr : AsrRuntime {
         releases++
     }
 
-    override fun transcribe(samples: FloatArray) = onTranscribe(samples)
+    override fun transcribe(samples: FloatArray, sampleRate: Int): String {
+        rate = sampleRate
+        return onTranscribe(samples)
+    }
 }
 
 internal class FakeTts : TtsRuntime {
@@ -71,8 +75,7 @@ internal class FakeTts : TtsRuntime {
     override val sampleRate = 24_000
     override fun load(modelDir: File) = Unit
     override fun release() = Unit
-    override fun synthesize(text: String, voice: String, speed: Float, onSamples: (FloatArray) -> Boolean) =
-        onSynthesize(text, voice, speed, onSamples)
+    override fun synthesize(text: String, voice: String, speed: Float, onSamples: (FloatArray) -> Boolean) = onSynthesize(text, voice, speed, onSamples)
 }
 
 internal fun fakeRegistry(
@@ -94,5 +97,4 @@ internal fun fakeRegistry(
     specs = listOf(FAKE_ASR, FAKE_TTS),
 )
 
-internal suspend fun AudioRuntimeRegistry.awaitState(id: String, state: AudioModelState): AudioModelStatus =
-    withTimeout(10_000) { status(id).first { it.state == state } }
+internal suspend fun AudioRuntimeRegistry.awaitState(id: String, state: AudioModelState): AudioModelStatus = withTimeout(10_000) { status(id).first { it.state == state } }

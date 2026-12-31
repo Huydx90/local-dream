@@ -72,8 +72,7 @@ class KtorAudioHostServerTest {
         .order(ByteOrder.LITTLE_ENDIAN).apply { while (hasRemaining()) putFloat(0.1f) }.array()
         .toRequestBody("application/octet-stream".toMediaType())
 
-    private fun speech(text: String = "Hello.", extra: String = "") =
-        """{"text":"$text"$extra}""".toRequestBody("application/json".toMediaType())
+    private fun speech(text: String = "Hello.", extra: String = "") = """{"text":"$text"$extra}""".toRequestBody("application/json".toMediaType())
 
     private fun Response.json() = use { JSONObject(it.body!!.string()) }
 

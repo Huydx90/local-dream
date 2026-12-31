@@ -13,6 +13,22 @@ class AudioUpload(
 /** Format of the audio sent by /tts/stream. */
 data class PcmFormat(val sampleRate: Int, val channels: Int = 1, val encoding: String = "pcm_s16le")
 
+/** Uncompressed audio, decoded. */
+class AudioClip(val samples: FloatArray, val sampleRate: Int) {
+    val seconds: Double get() = samples.size.toDouble() / sampleRate
+}
+
+/** A piece of a transcript; times are in seconds. */
+data class TranscriptSegment(val start: Double, val end: Double, val text: String)
+
+data class Transcript(val text: String, val language: String, val duration: Double, val segments: List<TranscriptSegment>)
+
+/** What to say. A [voice] of null is the default one. */
+data class SpeechRequest(val text: String, val voice: String?, val speed: Double)
+
+/** A model as clients name it. */
+data class AudioModelInfo(val id: String, val type: String)
+
 /**
  * What the audio API does, without anything about HTTP. Every function throws
  * [io.github.xororz.localdream.audio.AudioException] to refuse a request.
@@ -39,4 +55,19 @@ interface AudioHostHandler {
 
     /** Speaks the text of a JSON request, handing over PCM sentence by sentence. */
     suspend fun synthesizeStream(readBody: suspend () -> ByteArray, onAudio: suspend (PcmFormat, ByteArray) -> Unit)
+
+    // The same engines for the OpenAI-compatible routes, which bring formats
+    // of their own. As above, a request is let in before [read] is called.
+
+    /** Models whose files are on the device, loaded or not. */
+    suspend fun installedModels(): List<AudioModelInfo>
+
+    /** Refuses a [name] that is not a model of [type]. Null is fine: there is one of each. */
+    fun requireModel(name: String?, type: String)
+
+    suspend fun transcribe(read: suspend () -> AudioClip): Transcript
+
+    suspend fun speak(read: suspend () -> SpeechRequest): ByteArray
+
+    suspend fun speakStream(read: suspend () -> SpeechRequest, onAudio: suspend (PcmFormat, ByteArray) -> Unit)
 }

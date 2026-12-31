@@ -35,7 +35,7 @@ class AudioRuntimeRegistryTest {
         (runCatching { block() }.exceptionOrNull() as AudioException).error
     }
 
-    private suspend fun transcribe() = registry.admit(AudioModelType.ASR) { registry.transcribe(FloatArray(10)) }
+    private suspend fun transcribe() = registry.admit(AudioModelType.ASR) { registry.transcribe(FloatArray(10), 16_000) }
 
     private suspend fun speak() = registry.admit(AudioModelType.TTS) {
         registry.synthesize("Hi.", "af_heart", 1f) {}
@@ -114,7 +114,7 @@ class AudioRuntimeRegistryTest {
             async(Dispatchers.Default) {
                 registry.admit(AudioModelType.ASR) {
                     admitted.incrementAndGet()
-                    registry.transcribe(FloatArray(1))
+                    registry.transcribe(FloatArray(1), 16_000)
                 }
             }
         }
@@ -135,12 +135,12 @@ class AudioRuntimeRegistryTest {
             gate.await(5, TimeUnit.SECONDS)
             "ok"
         }
-        val first = async(Dispatchers.Default) { registry.transcribe(FloatArray(1)) }
+        val first = async(Dispatchers.Default) { registry.transcribe(FloatArray(1), 16_000) }
         delay(50)
-        assertEquals(AudioError.MODEL_BUSY, errorOf { registry.transcribe(FloatArray(1)) })
+        assertEquals(AudioError.MODEL_BUSY, errorOf { registry.transcribe(FloatArray(1), 16_000) })
         gate.countDown()
         assertEquals("ok", first.await())
-        assertEquals("ok", registry.transcribe(FloatArray(1)))
+        assertEquals("ok", registry.transcribe(FloatArray(1), 16_000))
     }
 
     @Test

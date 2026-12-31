@@ -1,8 +1,13 @@
 package io.github.xororz.localdream.audio
 
+import io.github.xororz.localdream.remote.AudioClip
 import io.github.xororz.localdream.remote.AudioHostHandler
+import io.github.xororz.localdream.remote.AudioModelInfo
 import io.github.xororz.localdream.remote.AudioUpload
 import io.github.xororz.localdream.remote.PcmFormat
+import io.github.xororz.localdream.remote.SpeechRequest
+import io.github.xororz.localdream.remote.Transcript
+import io.github.xororz.localdream.remote.TranscriptSegment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -61,44 +66,87 @@ class AudioHostApiHandler(
             }
     }
 
-    override suspend fun transcribe(upload: AudioUpload, onPartial: suspend (JSONObject) -> Unit): JSONObject {
-        val rate = registry.asrSampleRate
-        requireHeader("X-Audio-Format", upload.format, FLOAT32_NAMES)
-        requireHeader("X-Sample-Rate", upload.sampleRate, listOf(rate.toString()))
-        requireHeader("X-Channels", upload.channels, listOf("1"))
-        return registry.admit(AudioModelType.ASR) {
-            val bytes = upload.readBody()
-            val (parts, duration) = withContext(Dispatchers.Default) {
-                val samples = PcmAudioCodec.decodeFloat32(bytes)
-                if (samples.size < rate / 10) throw invalid("The audio is shorter than 0.1 seconds.")
-                PcmAudioCodec.split(samples, rate) to samples.size.toDouble() / rate
-            }
-            var text = ""
-            for (part in parts) {
-                text = "$text ${registry.transcribe(part)}".trim()
-                onPartial(JSONObject().put("text", text))
-            }
-            JSONObject()
-                .put("text", text)
-                .put("language", registry.asrLanguage)
-                .put("duration", Math.round(duration * 1000) / 1000.0)
+    override suspend fun installedModels(): List<AudioModelInfo> = withContext(Dispatchers.IO) {
+        registry.refresh()
+        registry.specs.filter { registry.status(it.id).value.downloaded }
+            .map { AudioModelInfo(it.id, it.type.wireName) }
+    }
+
+    override fun requireModel(name: String?, type: String) {
+        if (name == null) return
+        val spec = registry.specs.first { it.type.wireName == type }
+        if (name != spec.id && name !in spec.aliases) {
+            throw AudioException(
+                AudioError.MODEL_NOT_FOUND,
+                "There is no $type model of that name. The model is '${spec.id}'; see GET /v1/models.",
+                param = "model",
+            )
         }
     }
 
-    override suspend fun synthesize(readBody: suspend () -> ByteArray): ByteArray =
-        registry.admit(AudioModelType.TTS) {
-            val request = parseSpeech(readBody())
-            val chunks = mutableListOf<ByteArray>()
-            registry.synthesize(request.text, request.voice, request.speed) { chunks += PcmAudioCodec.encodePcm16(it) }
-            requireAudio(chunks.isNotEmpty())
-            withContext(Dispatchers.Default) { PcmAudioCodec.wav(chunks, registry.ttsSampleRate) }
+    override suspend fun transcribe(upload: AudioUpload, onPartial: suspend (JSONObject) -> Unit): JSONObject {
+        requireHeader("X-Audio-Format", upload.format, FLOAT32_NAMES)
+        requireHeader("X-Sample-Rate", upload.sampleRate, listOf(PCM_SAMPLE_RATE.toString()))
+        requireHeader("X-Channels", upload.channels, listOf("1"))
+        val result = transcribe(
+            read = {
+                val bytes = upload.readBody()
+                withContext(Dispatchers.Default) {
+                    AudioClip(PcmAudioCodec.decodeFloat32(bytes), PCM_SAMPLE_RATE)
+                }
+            },
+            onPartial = { onPartial(JSONObject().put("text", it)) },
+        )
+        return JSONObject()
+            .put("text", result.text)
+            .put("language", result.language)
+            .put("duration", Math.round(result.duration * 1000) / 1000.0)
+    }
+
+    override suspend fun transcribe(read: suspend () -> AudioClip): Transcript = transcribe(read) {}
+
+    private suspend fun transcribe(
+        read: suspend () -> AudioClip,
+        onPartial: suspend (String) -> Unit,
+    ): Transcript = registry.admit(AudioModelType.ASR) {
+        val clip = read()
+        val rate = clip.sampleRate
+        if (clip.samples.size < rate / 10) throw invalid("The audio is shorter than 0.1 seconds.")
+        val parts = withContext(Dispatchers.Default) { PcmAudioCodec.split(clip.samples, rate) }
+        val segments = mutableListOf<TranscriptSegment>()
+        var text = ""
+        var at = 0
+        for (part in parts) {
+            val heard = registry.transcribe(part, rate)
+            val end = at + part.size
+            if (heard.isNotEmpty()) segments += TranscriptSegment(at.toDouble() / rate, end.toDouble() / rate, heard)
+            at = end
+            text = "$text $heard".trim()
+            onPartial(text)
         }
+        Transcript(text, registry.asrLanguage, clip.seconds, segments)
+    }
+
+    override suspend fun synthesize(readBody: suspend () -> ByteArray): ByteArray = speak { parseSpeech(readBody()) }
 
     override suspend fun synthesizeStream(
         readBody: suspend () -> ByteArray,
         onAudio: suspend (PcmFormat, ByteArray) -> Unit,
+    ) = speakStream({ parseSpeech(readBody()) }, onAudio)
+
+    override suspend fun speak(read: suspend () -> SpeechRequest): ByteArray = registry.admit(AudioModelType.TTS) {
+        val speech = Speech(read())
+        val chunks = mutableListOf<ByteArray>()
+        registry.synthesize(speech.text, speech.voice, speech.speed) { chunks += PcmAudioCodec.encodePcm16(it) }
+        requireAudio(chunks.isNotEmpty())
+        withContext(Dispatchers.Default) { PcmAudioCodec.wav(chunks, registry.ttsSampleRate) }
+    }
+
+    override suspend fun speakStream(
+        read: suspend () -> SpeechRequest,
+        onAudio: suspend (PcmFormat, ByteArray) -> Unit,
     ) = registry.admit(AudioModelType.TTS) {
-        val request = parseSpeech(readBody())
+        val speech = Speech(read())
         // The engine is not held up by a slow client: the audio of the longest
         // text allowed is a few megabytes.
         val chunks = Channel<ByteArray>(Channel.UNLIMITED)
@@ -106,7 +154,7 @@ class AudioHostApiHandler(
         coroutineScope {
             launch {
                 try {
-                    registry.synthesize(request.text, request.voice, request.speed) {
+                    registry.synthesize(speech.text, speech.voice, speech.speed) {
                         chunks.trySend(PcmAudioCodec.encodePcm16(it))
                     }
                 } finally {
@@ -134,7 +182,39 @@ class AudioHostApiHandler(
         }
     }
 
-    private class SpeechRequest(val text: String, val voice: String, val speed: Float)
+    /** A checked request. Both APIs go through here, so they accept the same. */
+    private inner class Speech(request: SpeechRequest) {
+        val text = SpeechText.clean(request.text)
+        val voice = request.voice ?: defaultVoice()
+        val speed = request.speed.toFloat()
+
+        init {
+            if (text.length > MAX_TEXT_CHARS) {
+                throw invalid(
+                    "The text has ${text.length} characters; at most $MAX_TEXT_CHARS are allowed.",
+                    "input",
+                    "input_too_long",
+                )
+            }
+            if (!SpeechText.isSpeakable(text)) {
+                throw invalid("The text has nothing that can be spoken in English.", "input", "invalid_input")
+            }
+            if (voice !in registry.voices) {
+                throw invalid(
+                    "There is no such voice. Voices: ${registry.voices.joinToString()}.",
+                    "voice",
+                    "voice_not_found",
+                )
+            }
+            if (request.speed !in SPEED_RANGE) {
+                throw invalid(
+                    "'speed' must be between ${SPEED_RANGE.start} and ${SPEED_RANGE.endInclusive}.",
+                    "speed",
+                    "invalid_speed",
+                )
+            }
+        }
+    }
 
     private fun parseSpeech(body: ByteArray): SpeechRequest {
         val json = try {
@@ -142,36 +222,29 @@ class AudioHostApiHandler(
         } catch (_: JSONException) {
             throw invalid("The body must be a JSON object.")
         }
-        val text = SpeechText.clean(json.opt("text") as? String ?: throw invalid("'text' must be a string."))
-        if (text.length > MAX_TEXT_CHARS) {
-            throw invalid("'text' has ${text.length} characters; at most $MAX_TEXT_CHARS are allowed.")
-        }
-        if (!SpeechText.isSpeakable(text)) throw invalid("'text' has nothing that can be spoken in English.")
-
-        val voice = when (val value = json.opt("voice") ?: DEFAULT_VOICE_NAME) {
-            DEFAULT_VOICE_NAME, JSONObject.NULL -> defaultVoice()
-            in registry.voices -> value as String
-            else -> throw invalid("There is no such voice. Voices: ${registry.voices.joinToString()}.")
-        }
-
-        val speed = when (val value = json.opt("speed")) {
-            null, JSONObject.NULL -> 1.0
-            is Number -> value.toDouble()
-            else -> throw invalid("'speed' must be a number.")
-        }
-        if (speed !in SPEED_RANGE) {
-            throw invalid("'speed' must be between ${SPEED_RANGE.start} and ${SPEED_RANGE.endInclusive}.")
-        }
-        return SpeechRequest(text, voice, speed.toFloat())
+        return SpeechRequest(
+            text = json.opt("text") as? String ?: throw invalid("'text' must be a string."),
+            voice = when (val value = json.opt("voice")) {
+                null, JSONObject.NULL, DEFAULT_VOICE_NAME -> null
+                is String -> value
+                else -> throw invalid("'voice' must be a string.")
+            },
+            speed = when (val value = json.opt("speed")) {
+                null, JSONObject.NULL -> 1.0
+                is Number -> value.toDouble()
+                else -> throw invalid("'speed' must be a number.")
+            },
+        )
     }
 
-    private fun invalid(message: String) = AudioException(AudioError.INVALID_REQUEST, message)
+    private fun invalid(message: String, param: String? = null, code: String? = null) = AudioException(AudioError.INVALID_REQUEST, message, param = param, code = code)
 
     companion object {
         private const val API_VERSION = "1.0"
         private const val DEFAULT_VOICE_NAME = "default"
         private val FLOAT32_NAMES = listOf("pcm_f32le", "f32le", "float32", "pcm_float32", "pcm_float32_le", "float32le")
+        private const val PCM_SAMPLE_RATE = 16_000
         const val MAX_TEXT_CHARS = 4096
-        private val SPEED_RANGE = 0.5..2.0
+        private val SPEED_RANGE = 0.25..4.0
     }
 }

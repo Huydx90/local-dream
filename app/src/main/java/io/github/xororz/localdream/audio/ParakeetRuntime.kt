@@ -10,7 +10,6 @@ import java.io.File
 class ParakeetRuntime(private val threads: Int = audioThreads()) : AsrRuntime {
     private var recognizer: OfflineRecognizer? = null
 
-    override val sampleRate = 16_000
     override val language = "en"
 
     override fun load(modelDir: File) {
@@ -33,7 +32,7 @@ class ParakeetRuntime(private val threads: Int = audioThreads()) : AsrRuntime {
         )
     }
 
-    override fun transcribe(samples: FloatArray): String {
+    override fun transcribe(samples: FloatArray, sampleRate: Int): String {
         val engine = checkNotNull(recognizer) { "not loaded" }
         val stream = engine.createStream()
         try {

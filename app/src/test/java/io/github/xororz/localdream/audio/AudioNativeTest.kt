@@ -31,15 +31,14 @@ class AudioNativeTest {
     private val port = ServerSocket(0).use { it.localPort }
     private val client = OkHttpClient.Builder().readTimeout(120, TimeUnit.SECONDS).build()
 
-    private fun post(path: String, body: ByteArray, headers: Map<String, String> = emptyMap()): ByteArray =
-        client.newCall(
-            Request.Builder().url("http://127.0.0.1:$port$path").post(body.toRequestBody())
-                .apply { headers.forEach { (name, value) -> header(name, value) } }.build(),
-        ).execute().use {
-            val bytes = it.body!!.bytes()
-            assertEquals(bytes.decodeToString().take(200), 200, it.code)
-            bytes
-        }
+    private fun post(path: String, body: ByteArray, headers: Map<String, String> = emptyMap()): ByteArray = client.newCall(
+        Request.Builder().url("http://127.0.0.1:$port$path").post(body.toRequestBody())
+            .apply { headers.forEach { (name, value) -> header(name, value) } }.build(),
+    ).execute().use {
+        val bytes = it.body!!.bytes()
+        assertEquals(bytes.decodeToString().take(200), 200, it.code)
+        bytes
+    }
 
     /** 24 kHz 16-bit WAV to 16 kHz float32. */
     private fun forAsr(wav: ByteArray): ByteArray {

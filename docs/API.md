@@ -6,6 +6,8 @@ prompt qua HTTP và nhận ảnh về.
 > **Cảnh báo:** API không có mật khẩu và không mã hóa. Chỉ dùng trong mạng tin cậy,
 > không mở cổng ra Internet.
 
+> Âm thanh (nhận dạng giọng nói, đọc văn bản) ở cổng 8082 có tài liệu riêng: [AUDIO_API.md](AUDIO_API.md).
+
 ## 1. Chuẩn bị trên điện thoại
 
 1. Cài ít nhất một model và kết nối Wi-Fi.

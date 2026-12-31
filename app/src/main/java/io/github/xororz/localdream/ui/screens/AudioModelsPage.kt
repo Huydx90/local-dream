@@ -133,8 +133,7 @@ fun AudioModelsPage(onMessage: (String) -> Unit, modifier: Modifier = Modifier) 
     )
 }
 
-private fun audioModelPath(context: Context, spec: AudioModelSpec): String =
-    File(Model.getModelsDir(context), "${AudioModelStorage.FOLDER}/${spec.folder}").path
+private fun audioModelPath(context: Context, spec: AudioModelSpec): String = File(Model.getModelsDir(context), "${AudioModelStorage.FOLDER}/${spec.folder}").path
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

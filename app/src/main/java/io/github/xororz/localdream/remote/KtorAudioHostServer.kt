@@ -31,6 +31,7 @@ import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.InternalAPI
+import io.ktor.utils.io.discard
 import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.writeFully
 import io.ktor.utils.io.writeStringUtf8
@@ -88,12 +89,13 @@ class KtorAudioHostServer(
     }
 }
 
-private const val MAX_AUDIO_BYTES = 12 * 1024 * 1024
-private const val MAX_JSON_BYTES = 64 * 1024
-private const val BODY_TIMEOUT_MS = 60_000L
+internal const val MAX_AUDIO_BYTES = 12 * 1024 * 1024
+internal const val MAX_JSON_BYTES = 64 * 1024
+internal const val BODY_TIMEOUT_MS = 60_000L
+private const val DRAIN_TIMEOUT_MS = 10_000L
 private const val READ_BUFFER_BYTES = 64 * 1024
 private val EVENT_STREAM = ContentType("text", "event-stream")
-private val RAW_PCM = ContentType("audio", "pcm")
+internal val RAW_PCM = ContentType("audio", "pcm")
 
 internal fun Application.audioHostModule(handler: AudioHostHandler, log: (String) -> Unit) {
     intercept(ApplicationCallPipeline.Plugins) {
@@ -119,14 +121,21 @@ internal fun Application.audioHostModule(handler: AudioHostHandler, log: (String
             }
         }
         post("/tts/stream") { call.serve(log) { streamSpeech(handler) } }
+        openAiAudioRoutes(handler, log)
         route("{...}") {
             handle { call.respondError(HttpStatusCode.NotFound, "INVALID_REQUEST", "There is no such endpoint.") }
         }
     }
 }
 
-/** Runs one request, turning whatever goes wrong into the API's error format. */
-private suspend fun ApplicationCall.serve(log: (String) -> Unit, block: suspend ApplicationCall.() -> Unit) {
+/** Runs one request, turning whatever goes wrong into the error format of the API it came through. */
+internal suspend fun ApplicationCall.serve(
+    log: (String) -> Unit,
+    describe: suspend ApplicationCall.(AudioException) -> Unit = {
+        respondError(HttpStatusCode.fromValue(it.error.httpStatus), it.error.name, it.message)
+    },
+    block: suspend ApplicationCall.() -> Unit,
+) {
     val start = System.nanoTime()
     val what = "${request.httpMethod.value} ${request.path()}"
     var outcome = "ok"
@@ -138,33 +147,50 @@ private suspend fun ApplicationCall.serve(log: (String) -> Unit, block: suspend 
         throw e
     } catch (e: AudioException) {
         outcome = e.error.name
-        respondError(e)
+        refuse(e, describe)
     } catch (e: Exception) {
         // Details go to the log only: they can name files or internals.
         outcome = "failed: $e"
-        respondError(AudioException(AudioError.INFERENCE_ERROR, "The request failed."))
+        refuse(AudioException(AudioError.INFERENCE_ERROR, "The request failed."), describe)
     } finally {
         val millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
         log("$what: $outcome in $millis ms, ${request.contentLength() ?: 0} bytes in")
     }
 }
 
-private suspend fun ApplicationCall.respondError(e: AudioException) {
+private suspend fun ApplicationCall.refuse(
+    e: AudioException,
+    describe: suspend ApplicationCall.(AudioException) -> Unit,
+) {
     // The response of a stream that failed midway is already on its way.
     if (response.isCommitted) return
+    drainBody()
     e.retryAfterSeconds?.let { response.header(HttpHeaders.RetryAfter, it.toString()) }
-    // The rest of a refused upload is not read.
     if (e.error == AudioError.PAYLOAD_TOO_LARGE) response.header(HttpHeaders.Connection, "close")
-    respondError(HttpStatusCode.fromValue(e.error.httpStatus), e.error.name, e.message)
+    describe(e)
 }
 
-private suspend fun ApplicationCall.respondError(status: HttpStatusCode, error: String, message: String) =
-    respondJson(errorJson(error, message), status)
+/**
+ * Reads what is left of a refused upload, within limits: a client that is
+ * still sending would see its connection reset instead of the error. One that
+ * sent `Expect: 100-continue` holds the body back until it is told to go on.
+ */
+private suspend fun ApplicationCall.drainBody() {
+    if (request.header(HttpHeaders.Expect) != null) return
+    try {
+        withTimeoutOrNull(DRAIN_TIMEOUT_MS) { receiveChannel().discard(4L * MAX_AUDIO_BYTES) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Read already, or broken; the response can still be sent.
+    }
+}
+
+private suspend fun ApplicationCall.respondError(status: HttpStatusCode, error: String, message: String) = respondJson(errorJson(error, message), status)
 
 private fun errorJson(error: String, message: String) = JSONObject().put("error", error).put("message", message)
 
-private suspend fun ApplicationCall.respondJson(json: JSONObject, status: HttpStatusCode = HttpStatusCode.OK) =
-    respondBytes(json.toString().toByteArray(), ContentType.Application.Json, status)
+internal suspend fun ApplicationCall.respondJson(json: JSONObject, status: HttpStatusCode = HttpStatusCode.OK) = respondBytes(json.toString().toByteArray(), ContentType.Application.Json, status)
 
 private fun ApplicationCall.modelId(): String = parameters["id"].orEmpty()
 
@@ -176,7 +202,7 @@ private fun ApplicationCall.audioUpload() = AudioUpload(
 )
 
 /** Reads the body, counting what arrives: a chunked upload does not announce its size. */
-private suspend fun ApplicationCall.readBody(limit: Int): ByteArray {
+internal suspend fun ApplicationCall.readBody(limit: Int): ByteArray {
     val tooLarge = AudioException(AudioError.PAYLOAD_TOO_LARGE, "The body is larger than $limit bytes.")
     val announced = request.contentLength()
     if (announced != null && announced > limit) throw tooLarge
@@ -211,25 +237,26 @@ private suspend fun ApplicationCall.streamTranscript(handler: AudioHostHandler) 
     )
 }
 
-private suspend fun ApplicationCall.streamSpeech(handler: AudioHostHandler) =
-    streamed<Pair<PcmFormat, ByteArray>>(
-        contentType = { (format, _) ->
-            response.header("X-Audio-Format", format.encoding)
-            response.header("X-Sample-Rate", format.sampleRate.toString())
-            response.header("X-Channels", format.channels.toString())
-            RAW_PCM
-        },
-        produce = { emit ->
-            handler.synthesizeStream({ readBody(MAX_JSON_BYTES) }) { format, pcm -> emit(format to pcm) }
-        },
-        write = { (_, pcm) ->
-            writeFully(pcm)
-            flush()
-        },
-        // Raw audio has no place for a message: cut the connection, so that
-        // the client can tell it from a complete answer.
-        fail = { throw it },
-    )
+private suspend fun ApplicationCall.streamSpeech(handler: AudioHostHandler) = streamPcm { onAudio -> handler.synthesizeStream({ readBody(MAX_JSON_BYTES) }, onAudio) }
+
+internal suspend fun ApplicationCall.streamPcm(
+    produce: suspend (onAudio: suspend (PcmFormat, ByteArray) -> Unit) -> Unit,
+) = streamed<Pair<PcmFormat, ByteArray>>(
+    contentType = { (format, _) ->
+        response.header("X-Audio-Format", format.encoding)
+        response.header("X-Sample-Rate", format.sampleRate.toString())
+        response.header("X-Channels", format.channels.toString())
+        RAW_PCM
+    },
+    produce = { emit -> produce { format, pcm -> emit(format to pcm) } },
+    write = { (_, pcm) ->
+        writeFully(pcm)
+        flush()
+    },
+    // Raw audio has no place for a message: cut the connection, so that
+    // the client can tell it from a complete answer.
+    fail = { throw it },
+)
 
 /**
  * Sends items as [produce] emits them. The response starts with the first
@@ -288,7 +315,7 @@ private fun ApplicationCall.addCorsHeaders() {
         ?.takeIf { it == "null" || it.startsWith("http://") || it.startsWith("https://") }
     val requested = request.header(HttpHeaders.AccessControlRequestHeaders).orEmpty()
         .split(',').map { it.trim() }.filter { it.matches(Regex("[A-Za-z0-9-]+")) }
-    val allowed = listOf("Content-Type", "Accept", "X-Audio-Format", "X-Sample-Rate", "X-Channels") + requested
+    val allowed = listOf("Authorization", "Content-Type", "Accept", "X-Audio-Format", "X-Sample-Rate", "X-Channels") + requested
     response.header(HttpHeaders.AccessControlAllowOrigin, origin ?: "*")
     response.header(HttpHeaders.Vary, HttpHeaders.Origin)
     response.header(HttpHeaders.AccessControlAllowMethods, "GET, POST, OPTIONS")

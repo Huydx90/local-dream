@@ -9,8 +9,7 @@ object AudioPreferences {
     private fun prefs(context: Context) = context.getSharedPreferences("audio_prefs", Context.MODE_PRIVATE)
 
     /** The voice used when a request does not name one. */
-    fun defaultVoice(context: Context): String =
-        prefs(context).getString(KEY_VOICE, null) ?: KokoroRuntime.DEFAULT_VOICE
+    fun defaultVoice(context: Context): String = prefs(context).getString(KEY_VOICE, null) ?: KokoroRuntime.DEFAULT_VOICE
 
     fun setDefaultVoice(context: Context, voice: String) = prefs(context).edit { putString(KEY_VOICE, voice) }
 }

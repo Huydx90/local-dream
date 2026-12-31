@@ -78,7 +78,6 @@ class AudioRuntimeRegistry(
 
     val specs: List<AudioModelSpec> = specs
     val voices: List<String> get() = tts.voices
-    val asrSampleRate: Int get() = asr.sampleRate
     val asrLanguage: String get() = asr.language
 
     /** Sample rate of the synthesized audio. Certain only while the model is loaded. */
@@ -122,8 +121,8 @@ class AudioRuntimeRegistry(
     suspend fun <T> admit(type: AudioModelType, block: suspend () -> T): T = slot(type).admit(block)
 
     /** Transcribes [samples]. Call within [admit]. */
-    suspend fun transcribe(samples: FloatArray): String = slot(AudioModelType.ASR).run("transcribe") {
-        asr.transcribe(samples)
+    suspend fun transcribe(samples: FloatArray, sampleRate: Int): String = slot(AudioModelType.ASR).run("transcribe") {
+        asr.transcribe(samples, sampleRate)
     }
 
     /** Speaks [text], one sentence per call of [onSamples]. Call within [admit]. */

@@ -87,35 +87,34 @@ class AudioModelStorage(
         if (!staging.renameTo(target)) throw IOException("Cannot install the model")
     }
 
-    private suspend fun fetch(url: String, file: AudioModelFile, target: File, onProgress: (Long) -> Unit) =
-        coroutineScope {
-            val part = File(target.path + PART_SUFFIX)
-            part.parentFile?.mkdirs()
-            val call = client.newCall(Request.Builder().url(url).build())
-            // Unblocks a read that is waiting for a stalled connection.
-            val watcher = launch {
-                try {
-                    awaitCancellation()
-                } finally {
-                    call.cancel()
-                }
-            }
+    private suspend fun fetch(url: String, file: AudioModelFile, target: File, onProgress: (Long) -> Unit) = coroutineScope {
+        val part = File(target.path + PART_SUFFIX)
+        part.parentFile?.mkdirs()
+        val call = client.newCall(Request.Builder().url(url).build())
+        // Unblocks a read that is waiting for a stalled connection.
+        val watcher = launch {
             try {
-                call.execute().use { response ->
-                    if (!response.isSuccessful) throw IOException("The server answered ${response.code}")
-                    val body = response.body ?: throw IOException("The server sent nothing")
-                    copyVerified(body.byteStream(), file, part, onProgress)
-                }
-                if (!part.renameTo(target)) throw IOException("Cannot save ${file.path}")
-            } catch (e: IOException) {
-                // A cancelled call fails with an IOException of its own.
-                ensureActive()
-                throw e
+                awaitCancellation()
             } finally {
-                part.delete()
-                watcher.cancel()
+                call.cancel()
             }
         }
+        try {
+            call.execute().use { response ->
+                if (!response.isSuccessful) throw IOException("The server answered ${response.code}")
+                val body = response.body ?: throw IOException("The server sent nothing")
+                copyVerified(body.byteStream(), file, part, onProgress)
+            }
+            if (!part.renameTo(target)) throw IOException("Cannot save ${file.path}")
+        } catch (e: IOException) {
+            // A cancelled call fails with an IOException of its own.
+            ensureActive()
+            throw e
+        } finally {
+            part.delete()
+            watcher.cancel()
+        }
+    }
 
     private suspend fun copyVerified(
         input: InputStream,

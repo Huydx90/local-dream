@@ -24,14 +24,16 @@ data class AudioModelSpec(
     // Free memory needed to load the model and run one request, as measured.
     val requiredMemoryBytes: Long,
     val files: List<AudioModelFile>,
+    // Other names the OpenAI routes take: those the same models have in Edge
+    // Gallery, so that its clients only need a new address.
+    val aliases: List<String> = emptyList(),
 ) {
     val totalBytes: Long = files.sumOf { it.size }
 
     /** Folder under `models/audio/`. */
     val folder: String = "${type.wireName}/$id"
 
-    fun url(baseUrl: String, file: AudioModelFile): String =
-        "${baseUrl.trimEnd('/')}/$repository/resolve/$revision/${file.path}"
+    fun url(baseUrl: String, file: AudioModelFile): String = "${baseUrl.trimEnd('/')}/$repository/resolve/$revision/${file.path}"
 }
 
 object AudioModels {
@@ -48,6 +50,7 @@ object AudioModels {
         license = "CC BY 4.0",
         repository = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8",
         revision = "c71fb9dd741f3f98f5149db796c59affd29341f3",
+        aliases = listOf("Parakeet TDT 0.6B ASR"),
         requiredMemoryBytes = 1200 * MB,
         files = listOf(
             AudioModelFile("decoder.int8.onnx", 7_257_753L, "4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41"),
@@ -68,6 +71,7 @@ object AudioModels {
         license = "Apache 2.0",
         repository = "csukuangfj/kokoro-int8-multi-lang-v1_0",
         revision = "d384ef19c482b7ada4a247f3441a652c9c3a7c87",
+        aliases = listOf("Kokoro 82M (TTS)"),
         requiredMemoryBytes = 450 * MB,
         // Only what English needs: the repository also has the dictionaries of
         // every other espeak-ng language and a Chinese front end.

@@ -33,3 +33,8 @@
     public java.lang.Integer invoke(float[]);
     public java.lang.Object invoke(java.lang.Object);
 }
+
+# Ktor looks for a desktop debugger through a class Android does not have, and
+# catches its absence.
+-dontwarn java.lang.management.ManagementFactory
+-dontwarn java.lang.management.RuntimeMXBean
