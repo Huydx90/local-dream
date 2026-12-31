@@ -297,7 +297,7 @@ trả về bởi GET /models (mỗi mục có id, name, locale). Kokoro-82M có 
   forward port 8082 ra Internet. CORS không phải cơ chế xác thực.
 - Request body tối đa 12 MiB; audio đầu vào chỉ mono Float32LE. WAV/MP3/WebM cần được giải mã
   và chuyển đổi ở client trước khi gửi.
-- Các endpoint inference không chạy trên event-loop CIO: phần đọc/giải mã và gọi MediaPipe được chuyển sang Dispatchers.IO. Ktor CIO không chiếm worker đơn của 8808 hoặc listener native 8081.
+- Các endpoint inference không chạy trên event-loop CIO: đọc request body chạy trên Dispatchers.IO, giải mã/resample PCM trên Dispatchers.Default, còn MediaPipe inference chạy trên Dispatchers.IO. Ktor CIO không chiếm worker đơn của 8808 hoặc listener native 8081.
 
 ## 8. Xử lý sự cố
 
