@@ -120,13 +120,28 @@ class AudioHostApiHandler(
 
         val finalized = linkedMapOf<Long, JSONObject>()
         var latestText = ""
-        var offset = 0
-        while (offset < samples.size) {
-            val end = (offset + ASR_CHUNK_SAMPLES).coerceAtMost(samples.size)
-            val chunk = samples.copyOfRange(offset, end)
-            val result = parakeet.transcribe(chunk, endOfStream = false)
-            latestText = result.text()
-            result.segments().forEach { segment ->
+        try {
+            var offset = 0
+            while (offset < samples.size) {
+                val end = (offset + ASR_CHUNK_SAMPLES).coerceAtMost(samples.size)
+                val chunk = samples.copyOfRange(offset, end)
+                val result = parakeet.transcribe(chunk, endOfStream = false)
+                latestText = result.text()
+                result.segments().forEach { segment ->
+                    val json = segmentJson(segment)
+                    if (segment.isFinal()) {
+                        finalized[segment.fromTimestampMs()] = json
+                        emit("segment", json)
+                    } else {
+                        emit("partial", json)
+                    }
+                }
+                offset = end
+            }
+
+            val flushed = parakeet.finishStream()
+            latestText = flushed.text().ifBlank { latestText }
+            flushed.segments().forEach { segment ->
                 val json = segmentJson(segment)
                 if (segment.isFinal()) {
                     finalized[segment.fromTimestampMs()] = json
@@ -135,19 +150,11 @@ class AudioHostApiHandler(
                     emit("partial", json)
                 }
             }
-            offset = end
-        }
-
-        val flushed = parakeet.finishStream()
-        latestText = flushed.text().ifBlank { latestText }
-        flushed.segments().forEach { segment ->
-            val json = segmentJson(segment)
-            if (segment.isFinal()) {
-                finalized[segment.fromTimestampMs()] = json
-                emit("segment", json)
-            } else {
-                emit("partial", json)
-            }
+        } catch (e: Exception) {
+            // A failed inference or a disconnected SSE client must not leave
+            // partial stream state for the next independent request.
+            runCatching { parakeet.unload() }
+            throw e
         }
 
         val segments = JSONArray()
