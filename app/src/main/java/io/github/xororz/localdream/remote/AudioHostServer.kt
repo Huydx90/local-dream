@@ -1,6 +1,7 @@
 package io.github.xororz.localdream.remote
 
 import android.util.Log
+import io.github.xororz.localdream.audio.PcmAudioCodec
 import java.io.BufferedInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -45,12 +46,6 @@ class AudioHostServer(
     ) {
         fun header(name: String): String? = headers[name.lowercase()]
     }
-
-    private data class Response(
-        val code: Int,
-        val contentType: String,
-        val body: ByteArray,
-    )
 
     private class HttpException(val code: Int, message: String) : IOException(message)
 
