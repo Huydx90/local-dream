@@ -44,6 +44,7 @@ import kotlinx.coroutines.launch
  * - `models/<model id>/` - one folder per model, with its marker files
  *   (`finished`, `npucustom`, `SDXL`, `ZIMAGE`, ...)
  * - `embeddings/` - textual-inversion `.safetensors`
+ * - `audio_models/` - separately managed MediaPipe `.litertlm` bundles
  * - `temp_downloads/` - download scratch, not a model
  *
  * Only data lives here. The backend and QNN libraries stay in internal storage:
@@ -69,7 +70,8 @@ object ModelStorage {
     // models/ and embeddings/ must stay siblings: the backend looks for
     // embeddings two levels above --model_dir.
     private const val MODELS_DIR = "models"
-    private val MOVED_DIRS = listOf(MODELS_DIR, "embeddings")
+    private const val AUDIO_MODELS_DIR = "audio_models"
+    private val MOVED_DIRS = listOf(MODELS_DIR, "embeddings", AUDIO_MODELS_DIR)
     private const val TEMP_DIR = "temp_downloads"
 
     // Suffix of a copy in progress at the destination.
@@ -143,6 +145,11 @@ object ModelStorage {
 
     fun embeddingsDir(context: Context): File = File(root(context), "embeddings")
 
+    /** Separate storage for MediaPipe audio model bundles; never shares the image model namespace. */
+    fun audioModelsDir(context: Context): File = File(root(context), AUDIO_MODELS_DIR).apply {
+        if (!exists()) mkdirs()
+    }
+
     // Beside models/ so an extracted download is renamed into place, not
     // copied: a rename between internal and shared storage fails.
     fun tempDownloadsDir(context: Context): File = File(root(context), TEMP_DIR)
@@ -213,7 +220,7 @@ object ModelStorage {
     fun pendingMove(context: Context): Location? = prefs(context).getString(KEY_MOVING_TO, null)
         ?.let { raw -> Location.entries.firstOrNull { it.name == raw } }
 
-    /** Bytes of models and embeddings at [location]. */
+    /** Bytes of image models, embeddings and audio models at [location]. */
     fun sizeAt(context: Context, location: Location): Long {
         val root = rootFor(context, location)
         return MOVED_DIRS.sumOf { sub ->
