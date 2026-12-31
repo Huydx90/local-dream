@@ -43,6 +43,7 @@ class AudioHostApiHandler(
                     .put("file_name", model.fileName)
                     .put("installed", file.isFile && file.length() > 0L)
                     .put("size_bytes", if (file.isFile) file.length() else 0L)
+                    .put("estimated_size_bytes", model.estimatedSizeBytes)
                     .put("license", model.license),
             )
         }
