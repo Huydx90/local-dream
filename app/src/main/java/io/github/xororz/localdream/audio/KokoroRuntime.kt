@@ -100,6 +100,7 @@ class KokoroRuntime : AutoCloseable {
                 throw IOException("Kokoro voice is not present in this model: $defaultVoiceId")
             }
             engine = loaded
+            AudioRuntimeRegistry.setLoaded(ENGINE_ID, true)
             availableVoices = voices
             snapshot = Snapshot(
                 state = State.READY,
@@ -175,9 +176,11 @@ class KokoroRuntime : AutoCloseable {
         runCatching { engine?.close() }
         engine = null
         availableVoices = emptyList()
+        AudioRuntimeRegistry.setLoaded(ENGINE_ID, false)
     }
 
     companion object {
+        private const val ENGINE_ID = "kokoro"
         const val DEFAULT_VOICE = "af_heart"
         const val DEFAULT_TARGET_BUCKET = 64
         const val SAMPLE_RATE_HZ = 24_000
