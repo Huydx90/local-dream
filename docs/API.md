@@ -61,7 +61,7 @@ Chỉ cần nạp lại model khi đổi model hoặc đổi kích thước.
 ### `GET /info`
 
 ```json
-{"app": "localdream", "protocol": 1, "version": "3.0.0-alpha.10", "device": "...", "audio_port": 8082}
+{"app": "localdream", "protocol": 1, "version": "3.0.0-alpha.10", "device": "...", "audio_port": 8082, "audio_enabled": true}
 ```
 
 ### `GET /models`
