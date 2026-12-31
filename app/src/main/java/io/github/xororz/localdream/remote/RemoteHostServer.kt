@@ -267,7 +267,7 @@ internal fun responseHead(
     // in browser private-network checks while keeping non-browser clients valid.
     val allowOrigin = requestOrigin?.takeIf {
         it == "null" || (it.startsWith("http://") || it.startsWith("https://")) &&
-            '\\r' !in it && '\\n' !in it
+            '\r' !in it && '\n' !in it
     } ?: "*"
     val safeRequestedHeaders = requestedHeaders
         ?.split(',')
@@ -281,21 +281,21 @@ internal fun responseHead(
         .distinct()
         .joinToString(", ")
     return buildString {
-        append("HTTP/1.1 $code $reason\\r\\n")
-        append("Access-Control-Allow-Origin: $allowOrigin\\r\\n")
-        append("Vary: Origin, Access-Control-Request-Headers, Access-Control-Request-Private-Network\\r\\n")
-        append("Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS\\r\\n")
-        append("Access-Control-Allow-Headers: $allowHeaders\\r\\n")
-        append("Access-Control-Expose-Headers: Content-Type, Content-Length\\r\\n")
-        append("Access-Control-Max-Age: 86400\\r\\n")
-        append("Access-Control-Allow-Private-Network: true\\r\\n")
+        append("HTTP/1.1 $code $reason\r\n")
+        append("Access-Control-Allow-Origin: $allowOrigin\r\n")
+        append("Vary: Origin, Access-Control-Request-Headers, Access-Control-Request-Private-Network\r\n")
+        append("Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS\r\n")
+        append("Access-Control-Allow-Headers: $allowHeaders\r\n")
+        append("Access-Control-Expose-Headers: Content-Type, Content-Length\r\n")
+        append("Access-Control-Max-Age: 86400\r\n")
+        append("Access-Control-Allow-Private-Network: true\r\n")
         if (code == 204) {
-            append("Content-Length: 0\\r\\n")
+            append("Content-Length: 0\r\n")
         } else {
-            append("Content-Type: application/json\\r\\n")
-            append("Content-Length: $bodySize\\r\\n")
+            append("Content-Type: application/json\r\n")
+            append("Content-Length: $bodySize\r\n")
         }
-        append("Connection: close\\r\\n")
-        append("\\r\\n")
+        append("Connection: close\r\n")
+        append("\r\n")
     }
 }
