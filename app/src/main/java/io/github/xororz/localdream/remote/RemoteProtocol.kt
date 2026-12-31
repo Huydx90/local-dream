@@ -6,17 +6,20 @@ import org.json.JSONObject
 /**
  * Wire protocol between a controller device (B) and a host device (A).
  *
- * The host exposes two ports:
+ * The host exposes three ports:
  *  - CONTROL_PORT: a small authenticated JSON API served by [RemoteHostServer]
  *    (model catalog, model activation, backend status).
  *  - GENERATION_PORT: the native backend itself, started with --listen_all
  *    while host mode is active. The controller talks to /generate, /tokenize
  *    and /health on it directly, reusing the exact same client code paths as
  *    local generation.
+ *  - AUDIO_PORT: speech recognition and synthesis, served by
+ *    [KtorAudioHostServer]. The controller does not use it; other apps do.
  */
 object RemoteProtocol {
     const val CONTROL_PORT = 8808
     const val GENERATION_PORT = 8081
+    const val AUDIO_PORT = 8082
     const val PROTOCOL_VERSION = 1
     const val APP_ID = "localdream"
 

@@ -82,6 +82,7 @@ import androidx.core.content.edit
 import androidx.documentfile.provider.DocumentFile
 import androidx.navigation.NavController
 import io.github.xororz.localdream.R
+import io.github.xororz.localdream.audio.AudioModelStorage
 import io.github.xororz.localdream.data.*
 import io.github.xororz.localdream.data.DarkModePreference
 import io.github.xororz.localdream.navigation.Screen
@@ -124,6 +125,9 @@ private fun getCleanFileName(uri: Uri): String {
         fileName
     }
 }
+
+// Position in the tab row of the page that is not about image models.
+private const val AUDIO_PAGE = 3
 
 @Composable
 private fun DeleteConfirmDialog(
@@ -419,6 +423,7 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
         stringResource(R.string.cpu_models),
         stringResource(R.string.npu_models),
         stringResource(R.string.dit_models),
+        stringResource(R.string.audio_models),
     )
 
     val lastViewedPage = remember {
@@ -1074,9 +1079,11 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
-            PrimaryTabRow(
+            // Scrolls: four titles do not fit a narrow phone side by side.
+            PrimaryScrollableTabRow(
                 selectedTabIndex = pagerState.currentPage,
                 modifier = Modifier.fillMaxWidth(),
+                edgePadding = 0.dp,
             ) {
                 tabTitles.forEachIndexed { index, title ->
                     Tab(
@@ -1100,6 +1107,12 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                 state = pagerState,
                 modifier = Modifier.weight(1f),
             ) { page ->
+                if (page == AUDIO_PAGE) {
+                    AudioModelsPage(
+                        onMessage = { message -> scope.launch { snackbarHostState.showSnackbar(message) } },
+                    )
+                    return@HorizontalPager
+                }
                 val models = when (page) {
                     0 -> cpuModels
                     1 -> npuModels
@@ -2415,7 +2428,7 @@ private fun FileManagerDialog(context: Context, onDismiss: () -> Unit, onFileDel
 
             if (modelsDir.exists() && modelsDir.isDirectory) {
                 modelsDir.listFiles()?.forEach { modelDir ->
-                    if (modelDir.isDirectory) {
+                    if (modelDir.isDirectory && modelDir.name != AudioModelStorage.FOLDER) {
                         val fileCount = modelDir.listFiles()?.size ?: 0
                         if (fileCount > 0) {
                             result.add(Pair(modelDir.name, fileCount))

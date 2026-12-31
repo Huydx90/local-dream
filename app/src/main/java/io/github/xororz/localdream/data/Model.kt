@@ -9,6 +9,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.xororz.localdream.audio.AudioModelStorage
 import io.github.xororz.localdream.R
 import io.github.xororz.localdream.service.ModelDownloadService
 import java.io.File
@@ -1295,6 +1296,8 @@ class ModelRepository private constructor(private val context: Context) {
         // ignores case, so check both sets with the same comparison.
         fun isReservedModelId(id: String, ignoreCase: Boolean = false): Boolean {
             if (VideoModel.isPackageId(id, ignoreCase)) return true
+            // Holds the audio models, see AudioModelStorage.
+            if (id.equals(AudioModelStorage.FOLDER, ignoreCase)) return true
             if (!ignoreCase) return id in RESERVED_MODEL_IDS
             return RESERVED_MODEL_IDS.any { it.equals(id, ignoreCase = true) }
         }

@@ -1,0 +1,454 @@
+package io.github.xororz.localdream.audio
+
+import android.app.ActivityManager
+import android.content.Context
+import android.util.Log
+import io.github.xororz.localdream.data.GenerationPreferences
+import io.github.xororz.localdream.data.Model
+import io.github.xororz.localdream.data.ModelStorage
+import io.github.xororz.localdream.service.AudioDownloadService
+import io.github.xororz.localdream.utils.Http
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+enum class AudioModelState { NOT_DOWNLOADED, DOWNLOADING, DOWNLOADED, LOADING, LOADED, UNLOADING, ERROR }
+
+/** What is known about a model right now. Files and engine decide it, never the UI. */
+data class AudioModelStatus(
+    val spec: AudioModelSpec,
+    val state: AudioModelState,
+    // Also true for a model whose files are complete but that failed to load.
+    val downloaded: Boolean,
+    val downloadedBytes: Long = if (downloaded) spec.totalBytes else 0L,
+    val error: String? = null,
+) {
+    val loaded: Boolean get() = state == AudioModelState.LOADED
+    val canDownload: Boolean
+        get() = !downloaded && (state == AudioModelState.NOT_DOWNLOADED || state == AudioModelState.ERROR)
+    val canLoad: Boolean
+        get() = downloaded && (state == AudioModelState.DOWNLOADED || state == AudioModelState.ERROR)
+    val canDelete: Boolean
+        get() = canLoad || state == AudioModelState.ERROR
+}
+
+/**
+ * The audio models and their engines: what is downloaded, what is loaded, and
+ * who may use an engine when.
+ *
+ * ASR and TTS share nothing. Each has its own state, lock, queue and thread,
+ * so a transcription and a synthesis run at the same time, and loading or
+ * unloading one never touches the other. Requests for the same engine run one
+ * after another, up to [MAX_PENDING] of them.
+ */
+class AudioRuntimeRegistry(
+    private val storage: AudioModelStorage,
+    private val asr: AsrRuntime,
+    private val tts: TtsRuntime,
+    private val scope: CoroutineScope,
+    // Runs the block unless the model files are being moved; null if they are.
+    private val unlessMoving: (() -> Unit) -> Unit? = { it() },
+    private val availableMemory: () -> Long = { Long.MAX_VALUE },
+    private val onDownloadStarted: () -> Unit = {},
+    private val log: (String) -> Unit = {},
+    private val queueTimeoutMs: Long = QUEUE_TIMEOUT_MS,
+    specs: List<AudioModelSpec> = AudioModels.ALL,
+) {
+    private val slots = specs.map { spec ->
+        Slot(spec, if (spec.type == AudioModelType.ASR) asr else tts)
+    }
+
+    val specs: List<AudioModelSpec> = specs
+    val voices: List<String> get() = tts.voices
+    val asrSampleRate: Int get() = asr.sampleRate
+    val asrLanguage: String get() = asr.language
+
+    /** Sample rate of the synthesized audio. Certain only while the model is loaded. */
+    val ttsSampleRate: Int get() = tts.sampleRate
+
+    fun status(id: String): StateFlow<AudioModelStatus> = slot(id).status
+
+    /** Whether model files are in use, so they must not be moved now. */
+    fun isBusy(): Boolean = slots.any {
+        when (it.status.value.state) {
+            AudioModelState.DOWNLOADING,
+            AudioModelState.LOADING,
+            AudioModelState.LOADED,
+            AudioModelState.UNLOADING,
+            -> true
+
+            else -> false
+        }
+    }
+
+    /** Looks at the disk again, for files that changed behind the app's back. */
+    fun refresh() = slots.forEach { it.refresh() }
+
+    /** Starts a download, or does nothing if one is running or the model is there. */
+    fun download(id: String, thenLoad: Boolean = false) = slot(id).download(thenLoad)
+
+    fun cancelDownload(id: String) = slot(id).cancelDownload()
+
+    /** Starts loading. Joins a load in progress, so a model is never loaded twice. */
+    fun load(id: String): Deferred<Unit> = slot(id).load()
+
+    /** Refuses new requests at once, then frees the model when the running one is done. */
+    fun unload(id: String): Deferred<Unit> = slot(id).unload()
+
+    fun delete(id: String) = slot(id).delete()
+
+    /**
+     * Holds a place in the queue of the engine of [type] while [block] runs, so
+     * that a request is turned away before its body is read, not after.
+     */
+    suspend fun <T> admit(type: AudioModelType, block: suspend () -> T): T = slot(type).admit(block)
+
+    /** Transcribes [samples]. Call within [admit]. */
+    suspend fun transcribe(samples: FloatArray): String = slot(AudioModelType.ASR).run("transcribe") {
+        asr.transcribe(samples)
+    }
+
+    /** Speaks [text], one sentence per call of [onSamples]. Call within [admit]. */
+    suspend fun synthesize(text: String, voice: String, speed: Float, onSamples: (FloatArray) -> Unit) {
+        val job = currentCoroutineContext().job
+        slot(AudioModelType.TTS).run("synthesize") {
+            tts.synthesize(text, voice, speed) { samples ->
+                onSamples(samples)
+                job.isActive
+            }
+        }
+        currentCoroutineContext().ensureActive()
+    }
+
+    private fun slot(id: String): Slot = slots.firstOrNull { it.spec.id == id }
+        ?: throw AudioException(AudioError.MODEL_NOT_FOUND, "There is no such audio model. See GET /models.")
+
+    private fun slot(type: AudioModelType): Slot = slots.first { it.spec.type == type }
+
+    private inner class Slot(val spec: AudioModelSpec, private val runtime: AudioRuntime) {
+        val status = MutableStateFlow(onDisk())
+
+        // Guards every change of state; held only for moments.
+        private val lock = Any()
+
+        // Held while the engine works. Fair: requests are served in order.
+        private val engine = Mutex()
+        private var pending = 0
+        private var download: Job? = null
+        private var transition: Deferred<Unit>? = null
+
+        // The engine's own thread, let go while nothing needs it.
+        private val dispatcher = Executors.newCachedThreadPool { task ->
+            Thread(null, task, "audio-${spec.id}", ENGINE_STACK_BYTES).apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+
+        private fun onDisk(): AudioModelStatus {
+            val downloaded = storage.isDownloaded(spec)
+            return AudioModelStatus(
+                spec,
+                if (downloaded) AudioModelState.DOWNLOADED else AudioModelState.NOT_DOWNLOADED,
+                downloaded,
+            )
+        }
+
+        fun refresh() = synchronized(lock) {
+            val now = status.value
+            when (now.state) {
+                AudioModelState.DOWNLOADED, AudioModelState.NOT_DOWNLOADED -> status.value = onDisk()
+
+                // The error stands until it is retried, unless the files changed.
+                AudioModelState.ERROR -> onDisk().let { if (it.downloaded != now.downloaded) status.value = it }
+
+                else -> Unit
+            }
+        }
+
+        fun download(thenLoad: Boolean) {
+            var started = false
+            var ready = false
+            unlessMoving {
+                synchronized(lock) {
+                    refresh()
+                    val now = status.value
+                    if (now.canDownload) {
+                        status.value = AudioModelStatus(spec, AudioModelState.DOWNLOADING, downloaded = false)
+                        download = scope.launch(start = CoroutineStart.LAZY) { runDownload(thenLoad) }
+                        started = true
+                    } else {
+                        ready = now.canLoad
+                    }
+                }
+            } ?: throw moving()
+            if (started) {
+                onDownloadStarted()
+                download?.start()
+            } else if (ready && thenLoad) {
+                load()
+            }
+        }
+
+        private suspend fun runDownload(thenLoad: Boolean) {
+            val start = System.nanoTime()
+            val result = try {
+                storage.download(spec) { bytes ->
+                    status.value = status.value.copy(downloadedBytes = bytes)
+                }
+                log("${spec.id}: downloaded ${spec.totalBytes shr 20} MB in ${millisSince(start)} ms")
+                onDisk()
+            } catch (_: CancellationException) {
+                log("${spec.id}: download cancelled")
+                onDisk()
+            } catch (e: Exception) {
+                log("${spec.id}: download failed: $e")
+                AudioModelStatus(
+                    spec,
+                    AudioModelState.ERROR,
+                    downloaded = false,
+                    error = e.message ?: e.javaClass.simpleName,
+                )
+            }
+            synchronized(lock) {
+                download = null
+                status.value = result
+            }
+            // A move may have started meanwhile; the model can still be loaded by hand.
+            if (thenLoad && result.downloaded) runCatching { load() }
+        }
+
+        fun cancelDownload() = synchronized(lock) { download?.cancel() ?: Unit }
+
+        fun load(): Deferred<Unit> {
+            var job: Deferred<Unit>? = null
+            unlessMoving {
+                synchronized(lock) {
+                    refresh()
+                    val now = status.value
+                    job = when {
+                        now.state == AudioModelState.LOADED -> DONE
+
+                        now.state == AudioModelState.LOADING -> transition
+
+                        now.canLoad -> {
+                            status.value = now.copy(state = AudioModelState.LOADING, error = null)
+                            scope.async { runLoad() }.also { transition = it }
+                        }
+
+                        now.state == AudioModelState.UNLOADING -> throw busy("The model is being unloaded.")
+
+                        else -> throw AudioException(
+                            AudioError.MODEL_NOT_DOWNLOADED,
+                            "The model '${spec.id}' is not downloaded.",
+                        )
+                    }
+                }
+            } ?: throw moving()
+            return job ?: DONE
+        }
+
+        private suspend fun runLoad() {
+            val start = System.nanoTime()
+            val before = availableMemory()
+            val failure = locked {
+                try {
+                    if (before < spec.requiredMemoryBytes) {
+                        throw AudioException(
+                            AudioError.SERVICE_UNAVAILABLE,
+                            "Not enough free memory: '${spec.id}' needs ${spec.requiredMemoryBytes shr 20} MB, " +
+                                "${before shr 20} MB is free.",
+                        )
+                    }
+                    runtime.load(storage.directory(spec))
+                    null
+                } catch (e: Throwable) {
+                    // Also Errors: a missing native library or no memory must
+                    // not take the image engine's process state down with it.
+                    runCatching { runtime.release() }
+                    e
+                }
+            }
+            if (failure == null) {
+                val used = (before - availableMemory()) shr 20
+                log("${spec.id}: loaded in ${millisSince(start)} ms, about $used MB")
+            } else {
+                log("${spec.id}: load failed: $failure")
+            }
+            synchronized(lock) {
+                transition = null
+                status.value = AudioModelStatus(
+                    spec,
+                    if (failure == null) AudioModelState.LOADED else AudioModelState.ERROR,
+                    downloaded = storage.isDownloaded(spec),
+                    error = failure?.let { it.message ?: it.javaClass.simpleName },
+                )
+            }
+            if (failure != null) {
+                throw failure as? AudioException
+                    ?: AudioException(AudioError.SERVICE_UNAVAILABLE, "The model could not be loaded.", cause = failure)
+            }
+        }
+
+        fun unload(): Deferred<Unit> = synchronized(lock) {
+            val now = status.value
+            when (now.state) {
+                AudioModelState.LOADED -> {
+                    status.value = now.copy(state = AudioModelState.UNLOADING)
+                    scope.async { runUnload() }.also { transition = it }
+                }
+
+                AudioModelState.UNLOADING -> transition ?: DONE
+
+                AudioModelState.LOADING -> throw busy("The model is still loading.")
+
+                else -> DONE
+            }
+        }
+
+        private suspend fun runUnload() {
+            // Waits for the running request; those queued behind it are
+            // refused as they find the state changed.
+            locked { runCatching { runtime.release() }.onFailure { log("${spec.id}: release failed: $it") } }
+            log("${spec.id}: unloaded")
+            synchronized(lock) {
+                transition = null
+                status.value = onDisk()
+            }
+        }
+
+        fun delete() {
+            unlessMoving {
+                synchronized(lock) {
+                    val state = status.value.state
+                    if (state != AudioModelState.NOT_DOWNLOADED && !status.value.canDelete) {
+                        throw busy("The model is in use. Unload it first.")
+                    }
+                    try {
+                        storage.delete(spec)
+                    } finally {
+                        status.value = onDisk()
+                    }
+                }
+            } ?: throw moving()
+        }
+
+        suspend fun <T> admit(block: suspend () -> T): T {
+            synchronized(lock) {
+                requireLoaded()
+                if (pending >= MAX_PENDING) throw busy("Too many requests are waiting for '${spec.id}'.")
+                pending++
+            }
+            try {
+                return block()
+            } finally {
+                synchronized(lock) { pending-- }
+            }
+        }
+
+        suspend fun <T> run(what: String, block: () -> T): T {
+            var held = false
+            withTimeoutOrNull(queueTimeoutMs) {
+                engine.lock()
+                held = true
+            }
+            // The flag, not the result: the lock may be taken just as time runs out.
+            if (!held) throw busy("'${spec.id}' is still working on earlier requests.")
+            try {
+                synchronized(lock) { requireLoaded() }
+                val start = System.nanoTime()
+                val result = withContext(dispatcher) {
+                    try {
+                        block()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        log("${spec.id}: $what failed: $e")
+                        throw AudioException(AudioError.INFERENCE_ERROR, "The model failed on this request.", cause = e)
+                    }
+                }
+                log("${spec.id}: $what took ${millisSince(start)} ms, ${availableMemory() shr 20} MB free")
+                return result
+            } finally {
+                engine.unlock()
+            }
+        }
+
+        private suspend fun <T> locked(block: () -> T): T {
+            engine.lock()
+            try {
+                return withContext(dispatcher) { block() }
+            } finally {
+                engine.unlock()
+            }
+        }
+
+        private fun requireLoaded() {
+            if (status.value.state != AudioModelState.LOADED) {
+                throw AudioException(AudioError.MODEL_NOT_LOADED, "The model '${spec.id}' is not loaded.")
+            }
+        }
+    }
+
+    private fun busy(message: String) = AudioException(AudioError.MODEL_BUSY, message, BUSY_RETRY_SECONDS)
+
+    private fun moving() = AudioException(AudioError.SERVICE_UNAVAILABLE, "The models are being moved.")
+
+    private fun millisSince(start: Long) = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
+
+    companion object {
+        /** Requests per engine that may be running, waiting or uploading at once. */
+        const val MAX_PENDING = 4
+        private const val TAG = "AudioRuntime"
+        private const val BUSY_RETRY_SECONDS = 5
+        private const val QUEUE_TIMEOUT_MS = 120_000L
+        private const val ENGINE_STACK_BYTES = 4L shl 20
+        private val DONE: Deferred<Unit> = CompletableDeferred(Unit)
+
+        @Volatile
+        private var instance: AudioRuntimeRegistry? = null
+
+        /** Whether audio models are in use. False if nothing has asked for them yet. */
+        fun isAnyBusy(): Boolean = instance?.isBusy() ?: false
+
+        fun getInstance(context: Context): AudioRuntimeRegistry = instance ?: synchronized(this) {
+            instance ?: create(context.applicationContext).also { instance = it }
+        }
+
+        private fun create(app: Context): AudioRuntimeRegistry {
+            val preferences = GenerationPreferences(app)
+            val activityManager = app.getSystemService(ActivityManager::class.java)
+            return AudioRuntimeRegistry(
+                storage = AudioModelStorage(
+                    client = Http.client.newBuilder().readTimeout(30, TimeUnit.SECONDS).build(),
+                    baseUrl = { preferences.getBaseUrl() },
+                    modelsDir = { Model.getModelsDir(app) },
+                ),
+                asr = ParakeetRuntime(),
+                tts = KokoroRuntime(),
+                scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+                unlessMoving = { ModelStorage.unlessMoving(it) },
+                availableMemory = {
+                    ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }.availMem
+                },
+                onDownloadStarted = { AudioDownloadService.start(app) },
+                log = { Log.i(TAG, it) },
+            )
+        }
+    }
+}

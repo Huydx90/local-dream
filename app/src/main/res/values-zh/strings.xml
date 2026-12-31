@@ -474,7 +474,7 @@
     <!-- Device link (remote control between two devices) -->
     <string name="remote_link">设备互联</string>
     <string name="remote_host_section">受控模式（本机运行模型）</string>
-    <string name="remote_host_hint">允许同一网络中另一台安装 Local Dream 的设备浏览本机模型并用其生成图片。受控模式开启期间，控制端口（8808）和生成端口（8081）会对局域网开放。</string>
+    <string name="remote_host_hint">允许同一网络中另一台安装 Local Dream 的设备浏览本机模型并用其生成图片。受控模式开启期间，控制端口（8808）、生成端口（8081）和音频端口（8082）会对局域网开放。</string>
     <string name="remote_host_start">进入受控模式</string>
     <string name="remote_host_stop">退出受控模式</string>
     <string name="remote_host_addresses">本机地址</string>
@@ -552,4 +552,36 @@
     <string name="video_prompt">视频提示词</string>
     <string name="generate_video">生成视频</string>
     <string name="video_saved">视频已保存到相册</string>
+
+    <!-- Audio models -->
+    <string name="audio_models">Audio Models</string>
+    <string name="audio_asr">ASR</string>
+    <string name="audio_tts">TTS</string>
+    <string name="audio_developer">开发者</string>
+    <string name="audio_version">版本</string>
+    <string name="audio_size">大小</string>
+    <string name="audio_format">格式</string>
+    <string name="audio_backend">运行于</string>
+    <string name="audio_license">许可</string>
+    <string name="audio_path">位置</string>
+    <string name="audio_state_not_downloaded">未下载</string>
+    <string name="audio_state_downloading">正在下载</string>
+    <string name="audio_state_downloaded">已下载</string>
+    <string name="audio_state_loading">正在加载…</string>
+    <string name="audio_state_loaded">已加载</string>
+    <string name="audio_state_unloading">正在卸载…</string>
+    <string name="audio_state_error">错误</string>
+    <string name="audio_progress">%1$s / %2$s</string>
+    <string name="audio_download_and_load">下载并加载</string>
+    <string name="audio_cancel_download">取消下载</string>
+    <string name="audio_retry">重试</string>
+    <string name="audio_load">加载</string>
+    <string name="audio_unload">卸载</string>
+    <string name="audio_delete_confirm">删除 %1$s（%2$s）？之后可以重新下载。</string>
+    <string name="audio_voice">默认音色</string>
+    <string name="audio_preview">试听音色</string>
+    <string name="audio_preview_stop">停止</string>
+    <string name="audio_preview_failed">无法播放该音色</string>
+    <string name="audio_api_running">音频 API 已开启：%1$s</string>
+    <string name="audio_api_off">受控模式开启时，其他应用可通过局域网使用这些模型。</string>
 </resources>

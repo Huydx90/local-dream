@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import io.github.xororz.localdream.R
+import io.github.xororz.localdream.audio.AudioRuntimeRegistry
 import io.github.xororz.localdream.service.BackendService
 import io.github.xororz.localdream.service.ModelDownloadService
 import io.github.xororz.localdream.service.ModelMoveService
@@ -221,14 +222,15 @@ object ModelStorage {
         }
     }
 
-    /** Whether a download or a backend is using the model files right now. */
+    /** Whether a download, a backend or a loaded audio model is using the model files right now. */
     fun isBusy(): Boolean {
         val download = ModelDownloadService.downloadState.value
         val backend = BackendService.backendState.value
         return download is ModelDownloadService.DownloadState.Downloading ||
             download is ModelDownloadService.DownloadState.Extracting ||
             backend is BackendService.BackendState.Starting ||
-            backend is BackendService.BackendState.Running
+            backend is BackendService.BackendState.Running ||
+            AudioRuntimeRegistry.isAnyBusy()
     }
 
     /**

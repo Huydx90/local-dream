@@ -484,7 +484,7 @@
     <!-- Device link (remote control between two devices) -->
     <string name="remote_link">Device link</string>
     <string name="remote_host_section">Host mode (this device runs models)</string>
-    <string name="remote_host_hint">Let another device running Local Dream on the same network browse this device\'s models and generate images with them. While host mode is on, the control port (8808) and the generation port (8081) are open to your local network.</string>
+    <string name="remote_host_hint">Let another device running Local Dream on the same network browse this device\'s models and generate images with them. While host mode is on, the control port (8808), the generation port (8081) and the audio port (8082) are open to your local network.</string>
     <string name="remote_host_start">Enter host mode</string>
     <string name="remote_host_stop">Exit host mode</string>
     <string name="remote_host_addresses">This device\'s address</string>
@@ -563,4 +563,36 @@
     <string name="video_prompt">Video prompt</string>
     <string name="generate_video">Generate video</string>
     <string name="video_saved">Video saved to gallery</string>
+
+    <!-- Audio models -->
+    <string name="audio_models">Audio Models</string>
+    <string name="audio_asr">ASR</string>
+    <string name="audio_tts">TTS</string>
+    <string name="audio_developer">Developer</string>
+    <string name="audio_version">Version</string>
+    <string name="audio_size">Size</string>
+    <string name="audio_format">Format</string>
+    <string name="audio_backend">Runs on</string>
+    <string name="audio_license">License</string>
+    <string name="audio_path">Location</string>
+    <string name="audio_state_not_downloaded">Not downloaded</string>
+    <string name="audio_state_downloading">Downloading</string>
+    <string name="audio_state_downloaded">Downloaded</string>
+    <string name="audio_state_loading">Loading…</string>
+    <string name="audio_state_loaded">Loaded</string>
+    <string name="audio_state_unloading">Unloading…</string>
+    <string name="audio_state_error">Error</string>
+    <string name="audio_progress">%1$s of %2$s</string>
+    <string name="audio_download_and_load">Download &amp; load</string>
+    <string name="audio_cancel_download">Cancel download</string>
+    <string name="audio_retry">Retry</string>
+    <string name="audio_load">Load</string>
+    <string name="audio_unload">Unload</string>
+    <string name="audio_delete_confirm">Delete %1$s (%2$s)? You can download it again later.</string>
+    <string name="audio_voice">Default voice</string>
+    <string name="audio_preview">Preview voice</string>
+    <string name="audio_preview_stop">Stop</string>
+    <string name="audio_preview_failed">The voice could not be played</string>
+    <string name="audio_api_running">Audio API is on at %1$s</string>
+    <string name="audio_api_off">Other apps can use these models over the local network while host mode is on.</string>
 </resources>

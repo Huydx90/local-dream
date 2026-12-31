@@ -24,3 +24,12 @@
     private androidx.compose.runtime.MutableState frameRect$delegate;
     private androidx.compose.runtime.MutableState imageRect$delegate;
 }
+
+# sherpa-onnx reads its config objects from native code, by field and method name.
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+
+# Called from native code as invoke([F)Ljava/lang/Integer;
+-keep class io.github.xororz.localdream.audio.KokoroRuntime$SamplesCallback {
+    public java.lang.Integer invoke(float[]);
+    public java.lang.Object invoke(java.lang.Object);
+}

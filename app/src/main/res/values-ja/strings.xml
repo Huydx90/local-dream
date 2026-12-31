@@ -474,7 +474,7 @@
     <!-- Device link (remote control between two devices) -->
     <string name="remote_link">デバイス連携</string>
     <string name="remote_host_section">ホストモード（この端末でモデルを実行）</string>
-    <string name="remote_host_hint">同じネットワーク上の Local Dream を搭載した別の端末が、この端末のモデルを参照して画像を生成できるようにします。ホストモード中は、制御ポート（8808）と生成ポート（8081）がローカルネットワークに開放されます。</string>
+    <string name="remote_host_hint">同じネットワーク上の Local Dream を搭載した別の端末が、この端末のモデルを参照して画像を生成できるようにします。ホストモード中は、制御ポート（8808）、生成ポート（8081）、音声ポート（8082）がローカルネットワークに開放されます。</string>
     <string name="remote_host_start">ホストモードを開始</string>
     <string name="remote_host_stop">ホストモードを終了</string>
     <string name="remote_host_addresses">この端末のアドレス</string>
@@ -552,4 +552,36 @@
     <string name="video_prompt">動画のプロンプト</string>
     <string name="generate_video">動画を生成</string>
     <string name="video_saved">動画をギャラリーに保存しました</string>
+
+    <!-- Audio models -->
+    <string name="audio_models">Audio Models</string>
+    <string name="audio_asr">ASR</string>
+    <string name="audio_tts">TTS</string>
+    <string name="audio_developer">開発元</string>
+    <string name="audio_version">バージョン</string>
+    <string name="audio_size">サイズ</string>
+    <string name="audio_format">形式</string>
+    <string name="audio_backend">実行環境</string>
+    <string name="audio_license">ライセンス</string>
+    <string name="audio_path">場所</string>
+    <string name="audio_state_not_downloaded">未ダウンロード</string>
+    <string name="audio_state_downloading">ダウンロード中</string>
+    <string name="audio_state_downloaded">ダウンロード済み</string>
+    <string name="audio_state_loading">読み込み中…</string>
+    <string name="audio_state_loaded">読み込み済み</string>
+    <string name="audio_state_unloading">解放中…</string>
+    <string name="audio_state_error">エラー</string>
+    <string name="audio_progress">%1$s / %2$s</string>
+    <string name="audio_download_and_load">ダウンロードして読み込む</string>
+    <string name="audio_cancel_download">ダウンロードを中止</string>
+    <string name="audio_retry">再試行</string>
+    <string name="audio_load">読み込む</string>
+    <string name="audio_unload">解放</string>
+    <string name="audio_delete_confirm">%1$s（%2$s）を削除しますか？後で再ダウンロードできます。</string>
+    <string name="audio_voice">既定の声</string>
+    <string name="audio_preview">声を試聴</string>
+    <string name="audio_preview_stop">停止</string>
+    <string name="audio_preview_failed">音声を再生できませんでした</string>
+    <string name="audio_api_running">音声 API 稼働中: %1$s</string>
+    <string name="audio_api_off">ホストモード中は、ほかのアプリがローカルネットワーク経由でこれらのモデルを利用できます。</string>
 </resources>

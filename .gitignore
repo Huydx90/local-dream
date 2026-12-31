@@ -25,3 +25,6 @@ app/src/main/assets/ditlibs
 *.jks
 *.keystore
 keystore.properties
+
+# JNI libraries for AudioNativeTest, see docs/AUDIO_API.md
+/app/src/test/jniLibs/

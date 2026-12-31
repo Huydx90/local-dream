@@ -13,11 +13,15 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import io.github.xororz.localdream.BuildConfig
 import io.github.xororz.localdream.R
+import io.github.xororz.localdream.audio.AudioHostApiHandler
+import io.github.xororz.localdream.audio.AudioPreferences
+import io.github.xororz.localdream.audio.AudioRuntimeRegistry
 import io.github.xororz.localdream.data.DitResolution
 import io.github.xororz.localdream.data.Model
 import io.github.xororz.localdream.data.ModelRepository
 import io.github.xororz.localdream.data.PatchScanner
 import io.github.xororz.localdream.data.VideoModel
+import io.github.xororz.localdream.remote.KtorAudioHostServer
 import io.github.xororz.localdream.remote.RemoteCatalog
 import io.github.xororz.localdream.remote.RemoteHostInfo
 import io.github.xororz.localdream.remote.RemoteHostServer
@@ -31,6 +35,7 @@ import java.io.File
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
@@ -94,6 +99,7 @@ class RemoteHostService : Service() {
             }
             server = newServer
             updateState(running = true)
+            startAudioServer()
             // Bring BackendService up as a foreground service now, while the
             // app is still visible (the user just tapped the button). Later
             // remote /select commands then reach a live FGS via plain
@@ -117,6 +123,7 @@ class RemoteHostService : Service() {
         super.onDestroy()
         server?.shutdown()
         server = null
+        stopAudioServer()
         // Flip the flag before stopping the backend so its stop-grace logic
         // no longer keeps the service alive for host mode.
         updateState(running = false)
@@ -130,6 +137,32 @@ class RemoteHostService : Service() {
         } catch (e: Exception) {
             Log.e(TAG, "failed to stop backend on host mode exit", e)
         }
+    }
+
+    // Speech has a server of its own. Host mode works without it, so a port
+    // that is taken is only logged. The models are not touched: they are
+    // loaded and unloaded in the app or through the API.
+    private fun startAudioServer() {
+        val context = applicationContext
+        audioServerThread.execute {
+            val registry = AudioRuntimeRegistry.getInstance(context)
+            val newServer = KtorAudioHostServer(
+                port = RemoteProtocol.AUDIO_PORT,
+                handler = AudioHostApiHandler(registry) { AudioPreferences.defaultVoice(context) },
+                log = { Log.i(TAG, "audio: $it") },
+            )
+            try {
+                newServer.start()
+                audioServer = newServer
+            } catch (e: Exception) {
+                Log.e(TAG, "failed to start audio server", e)
+            }
+        }
+    }
+
+    private fun stopAudioServer() = audioServerThread.execute {
+        runCatching { audioServer?.stop() }.onFailure { Log.e(TAG, "failed to stop audio server", it) }
+        audioServer = null
     }
 
     override fun onTimeout(startId: Int) {
@@ -382,6 +415,14 @@ class RemoteHostService : Service() {
         private val UPSCALER_IDS = listOf("upscaler_anime", "upscaler_realistic")
 
         const val ACTION_STOP = "io.github.xororz.localdream.STOP_REMOTE_HOST"
+
+        // Starting and stopping block, so they stay off the main thread. One
+        // thread for the whole process: host mode turned off and on again
+        // must have let go of the port before it is taken once more.
+        private val audioServerThread = Executors.newSingleThreadExecutor()
+
+        // Used on audioServerThread only.
+        private var audioServer: KtorAudioHostServer? = null
 
         private object StateHolder {
             val _isRunning = MutableStateFlow(false)

@@ -34,7 +34,7 @@ android {
         minSdk = 28
 //        minSdk = 31
         targetSdk = 37
-        versionCode = 76
+        versionCode = 77
         versionName = "3.0.0-alpha.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -92,6 +92,15 @@ android {
         }
         jniLibs {
             useLegacyPackaging = true
+            // C and C++ APIs of sherpa-onnx; the app uses the JNI one.
+            excludes += "**/libsherpa-onnx-c-api.so"
+            excludes += "**/libsherpa-onnx-cxx-api.so"
+        }
+    }
+    testOptions {
+        unitTests {
+            // Compose tests on the JVM look up the app's strings.
+            isIncludeAndroidResources = true
         }
     }
     flavorDimensions += "version"
@@ -152,8 +161,16 @@ dependencies {
     implementation(libs.androidx.paging.runtime)
     implementation(libs.androidx.paging.compose)
 
+    // Speech engines for the audio models.
+    implementation(libs.sherpa.onnx)
+    implementation(libs.ktor.server.cio)
+
     testImplementation(libs.junit)
     testImplementation(libs.json)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
