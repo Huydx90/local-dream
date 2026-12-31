@@ -74,6 +74,7 @@ class ParakeetRuntime : AutoCloseable {
                     candidate = create(context.applicationContext, modelFile, delegate)
                     candidate.prewarm()
                     transcriber = candidate
+                    AudioRuntimeRegistry.setLoaded(ENGINE_ID, true)
                     snapshot = Snapshot(
                         state = State.READY,
                         delegate = delegate.name,
@@ -145,9 +146,12 @@ class ParakeetRuntime : AutoCloseable {
     private fun closeTranscriber() {
         runCatching { transcriber?.close() }
         transcriber = null
+        AudioRuntimeRegistry.setLoaded(ENGINE_ID, false)
     }
 
     companion object {
+        private const val ENGINE_ID = "parakeet"
+
         private const val TAG = "ParakeetRuntime"
         private const val SAMPLE_RATE_HZ = 16_000
         private const val MAX_SAMPLES_PER_CALL = SAMPLE_RATE_HZ * 60
