@@ -9,10 +9,11 @@ import org.json.JSONObject
  * The host exposes two ports:
  *  - CONTROL_PORT: a small authenticated JSON API served by [RemoteHostServer]
  *    (model catalog, model activation, backend status).
- *  - GENERATION_PORT: the native backend itself, started with --listen_all
- *    while host mode is active. The controller talks to /generate, /tokenize
- *    and /health on it directly, reusing the exact same client code paths as
- *    local generation.
+ *  - GENERATION_PORT: the native image backend itself, started with --listen_all.
+ *  - AUDIO_PORT: a separate MediaPipe audio API for Parakeet ASR and Kokoro TTS.
+ *
+ * The audio listener has its own worker pool and runtime instances; it never
+ * shares the control server worker or the native image backend socket.
  */
 object RemoteProtocol {
     const val CONTROL_PORT = 8808
