@@ -118,7 +118,8 @@ class KtorAudioHostServer(
 
                         route("/models/{modelId}") {
                             post("/download") {
-                                val id = call.parameters["modelId"] ?: throw IllegalArgumentException("modelId is required")
+                                val id = call.parameters["modelId"]
+                                    ?: throw IllegalArgumentException("modelId is required")
                                 call.respondJson(
                                     withContext(Dispatchers.IO) { handler.download(id) },
                                     HttpStatusCode.Accepted,
