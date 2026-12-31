@@ -16,6 +16,7 @@ prompt qua HTTP và nhận ảnh về.
 | --- | --- | --- |
 | 8808 | Điều khiển: liệt kê, nạp, dừng model | Khi host mode bật |
 | 8081 | Tạo và phóng to ảnh | Sau khi model nạp xong |
+| 8082 | Parakeet ASR + Kokoro TTS | Khi host mode bật |
 
 App gọi API nằm trên chính điện thoại đó thì dùng `127.0.0.1`.
 
@@ -60,7 +61,7 @@ Chỉ cần nạp lại model khi đổi model hoặc đổi kích thước.
 ### `GET /info`
 
 ```json
-{"app": "localdream", "protocol": 1, "version": "3.0.0-alpha.10", "device": "..."}
+{"app": "localdream", "protocol": 1, "version": "3.0.0-alpha.10", "device": "...", "audio_port": 8082}
 ```
 
 ### `GET /models`
@@ -219,7 +220,88 @@ Chuỗi trả về gán thẳng được vào `img.src`. Khi gọi từ trình d
 - `/upscale` chưa gọi được từ trình duyệt: cổng 8081 không cho phép các header `X-...` qua
   CORS. Python, `curl` và app di động không bị giới hạn này.
 
-## 7. Xử lý sự cố
+## 7. Audio API (8082)
+
+Cổng audio chạy độc lập với control API 8808 và image backend 8081. Khi tắt Host Mode,
+listener audio cũng dừng. Model files được lưu riêng trong audio_models/.
+
+### Kiểm tra và quản lý model
+
+- GET /health: trạng thái server và runtime.
+- GET /models: model đã cài, kích thước, trạng thái download/runtime và danh sách voice Kokoro
+  (khi Kokoro đã load).
+- POST /models/parakeet/download và POST /models/kokoro/download: tải model nền; trả HTTP 202.
+  Download có thể resume khi server nguồn hỗ trợ HTTP Range và xác minh SHA-256 trước khi cài.
+- POST /models/parakeet/load, POST /models/kokoro/load: nạp runtime riêng.
+- POST /models/parakeet/unload, POST /models/kokoro/unload: giải phóng runtime.
+
+Parakeet và Kokoro có session/runtime độc lập. Không tải đè hoặc chuyển kho model khi runtime
+audio đang được nạp; hãy unload trước.
+
+### ASR: Parakeet
+
+Body là raw mono Float32 little-endian PCM, không phải WAV/MP3/WebM. Client cần giải mã audio
+bằng Web Audio hoặc thư viện media, chuyển thành Float32Array và gửi bytes. Server nhận sample
+rate 8–48 kHz rồi resample về 16 kHz. Chỉ hỗ trợ một kênh.
+
+Headers:
+
+~~~http
+Content-Type: application/octet-stream
+X-Audio-Format: f32le
+X-Sample-Rate: 48000
+X-Channels: 1
+~~~
+
+- POST /asr/transcribe: trả JSON gồm text và segments.
+- POST /asr/stream: trả SSE với các event partial, segment, done, error.
+
+Ví dụ dùng bytes PCM đã được client chuẩn bị:
+
+~~~js
+const response = await fetch("http://" + ip + ":8082/asr/transcribe", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/octet-stream",
+    "X-Audio-Format": "f32le",
+    "X-Sample-Rate": "48000",
+    "X-Channels": "1",
+  },
+  body: float32Array.buffer,
+});
+const result = await response.json();
+console.log(result.text, result.segments);
+~~~
+
+Lưu ý: /asr/stream hiện stream kết quả nhận dạng qua SSE sau khi upload xong phần audio.
+Nó chưa phải giao thức microphone hai chiều liên tục. Mỗi request giới hạn 12 MiB; request body
+phải có Content-Length (không dùng chunked upload).
+
+### TTS: Kokoro
+
+- POST /tts/synthesize: JSON đầu vào, WAV PCM16 mono 24 kHz đầu ra.
+- POST /tts/stream: SSE; mỗi event audio mang chunk Float32LE 24 kHz dạng Base64,
+  event cuối done có tổng số chunk/sample.
+
+Request:
+
+~~~json
+{"text":"Hello from Local Dream.","voice_id":"af_heart"}
+~~~
+
+voice_id có thể bỏ qua để dùng af_heart, hoặc chọn một voice có trong kokoro_voices
+trả về bởi GET /models.
+
+### Giới hạn và bảo mật
+
+- Audio API không có xác thực và không mã hóa; chỉ dùng trong LAN tin cậy, tuyệt đối không
+  forward port 8082 ra Internet. CORS không phải cơ chế xác thực.
+- Request body tối đa 12 MiB; audio đầu vào chỉ mono Float32LE. WAV/MP3/WebM cần được giải mã
+  và chuyển đổi ở client trước khi gửi.
+- Các endpoint inference chạy trên worker audio riêng, không chiếm worker đơn của 8808 hoặc
+  listener native 8081.
+
+## 8. Xử lý sự cố
 
 | Hiện tượng | Cách xử lý |
 | --- | --- |
