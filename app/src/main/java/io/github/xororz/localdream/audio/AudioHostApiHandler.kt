@@ -14,7 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Host-mode bridge between the bounded HTTP server and the independent
+ * Host-mode bridge between the Ktor audio transport and the independent
  * Parakeet/Kokoro task instances.
  */
 class AudioHostApiHandler(
