@@ -151,6 +151,9 @@ async function transcribeBlob(blob) {
     const decoded = await context.decodeAudioData(await blob.arrayBuffer());
     const source = decoded.getChannelData(0);
     const mono = new Float32Array(source);
+    if (mono.byteLength > 12 * 1024 * 1024) {
+      throw new Error("Audio is larger than the 12 MiB API limit. Record a shorter sample.");
+    }
     show("asrOutput", "Uploading " + mono.length + " samples at " + decoded.sampleRate + " Hz…");
     const response = await request("/asr/stream", {
       method: "POST",
