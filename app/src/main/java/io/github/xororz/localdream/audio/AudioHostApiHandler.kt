@@ -24,6 +24,7 @@ class AudioHostApiHandler(
 ) : AudioHostHandler {
     private val appContext = context.applicationContext
     private val asrLock = Any()
+    private val ttsLock = Any()
 
     override fun health(): JSONObject = JSONObject()
         .put("app", "localdream-audio")
@@ -89,8 +90,10 @@ class AudioHostApiHandler(
             "kokoro" -> {
                 val file = AudioModelStorage.modelFile(appContext, AudioModelStorage.Model.KOKORO)
                 if (!file.isFile) throw IllegalStateException("Download Kokoro before loading it")
-                runBlocking(Dispatchers.IO) {
-                    snapshotJson(kokoro.load(appContext, file))
+                synchronized(ttsLock) {
+                    runBlocking(Dispatchers.IO) {
+                        snapshotJson(kokoro.load(appContext, file))
+                    }
                 }
             }
             else -> throw IllegalArgumentException("Unknown audio model: $modelId")
@@ -103,9 +106,11 @@ class AudioHostApiHandler(
                 parakeet.unload()
                 snapshotJson(parakeet.status)
             }
-            "kokoro" -> runBlocking(Dispatchers.IO) {
-                kokoro.unload()
-                snapshotJson(kokoro.status)
+            "kokoro" -> synchronized(ttsLock) {
+                runBlocking(Dispatchers.IO) {
+                    kokoro.unload()
+                    snapshotJson(kokoro.status)
+                }
             }
             else -> throw IllegalArgumentException("Unknown audio model: $modelId")
         }
@@ -179,20 +184,20 @@ class AudioHostApiHandler(
             .put("is_final", true)
     }
 
-    override fun synthesize(request: JSONObject): ByteArray {
+    override fun synthesize(request: JSONObject): ByteArray = synchronized(ttsLock) {
         ensureKokoroLoaded()
         val text = request.optString("text")
         val voiceId = request.optString("voice_id", KokoroRuntime.DEFAULT_VOICE)
         val audio: AudioResult = runBlocking(Dispatchers.IO) {
             kokoro.synthesize(text, voiceId)
         }
-        return PcmAudioCodec.encodeWavPcm16(audio.samples, audio.sampleRateHz)
+        PcmAudioCodec.encodeWavPcm16(audio.samples, audio.sampleRateHz)
     }
 
     override fun synthesizeStream(
         request: JSONObject,
         emit: (String, JSONObject) -> Unit,
-    ): JSONObject {
+    ): JSONObject = synchronized(ttsLock) {
         ensureKokoroLoaded()
         val text = request.optString("text")
         val voiceId = request.optString("voice_id", KokoroRuntime.DEFAULT_VOICE)
