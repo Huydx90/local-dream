@@ -4,6 +4,8 @@ import android.content.Context
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /**
@@ -67,8 +69,10 @@ object AudioModelStorage {
             if (!isValid(staged, model.sha256)) {
                 throw IOException("Audio model verification failed after staging")
             }
-            if (!staged.renameTo(target)) {
-                throw IOException("Cannot atomically install audio model: ${model.fileName}")
+            try {
+                Files.move(staged.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } catch (e: Exception) {
+                throw IOException("Cannot install audio model: ${model.fileName}", e)
             }
             return target
         } finally {
