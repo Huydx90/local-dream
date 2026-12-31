@@ -16,7 +16,7 @@ prompt qua HTTP và nhận ảnh về.
 | --- | --- | --- |
 | 8808 | Điều khiển: liệt kê, nạp, dừng model | Khi host mode bật |
 | 8081 | Tạo và phóng to ảnh | Sau khi model nạp xong |
-| 8082 | Parakeet ASR + Kokoro TTS | Khi host mode bật |
+| 8082 | Parakeet ASR + Kokoro TTS (Ktor CIO) | Khi host mode bật |
 
 App gọi API nằm trên chính điện thoại đó thì dùng `127.0.0.1`.
 
@@ -222,8 +222,7 @@ Chuỗi trả về gán thẳng được vào `img.src`. Khi gọi từ trình d
 
 ## 7. Audio API (8082)
 
-Cổng audio chạy độc lập với control API 8808 và image backend 8081. Khi tắt Host Mode,
-listener audio cũng dừng. Model files được lưu riêng trong audio_models/.
+Cổng audio chạy bằng embedded Ktor CIO server, độc lập với control API 8808 và native image backend 8081. Khi tắt Host Mode, Ktor server cũng dừng. Model files được lưu riêng trong audio_models. Ktor xử lý HTTP/CORS/SSE; inference được chuyển sang Dispatchers.IO và các runtime MediaPipe riêng.
 
 ### Kiểm tra và quản lý model
 
@@ -298,8 +297,7 @@ trả về bởi GET /models (mỗi mục có id, name, locale). Kokoro-82M có 
   forward port 8082 ra Internet. CORS không phải cơ chế xác thực.
 - Request body tối đa 12 MiB; audio đầu vào chỉ mono Float32LE. WAV/MP3/WebM cần được giải mã
   và chuyển đổi ở client trước khi gửi.
-- Các endpoint inference chạy trên worker audio riêng, không chiếm worker đơn của 8808 hoặc
-  listener native 8081.
+- Các endpoint inference không chạy trên event-loop CIO: phần đọc/giải mã và gọi MediaPipe được chuyển sang Dispatchers.IO. Ktor CIO không chiếm worker đơn của 8808 hoặc listener native 8081.
 
 ## 8. Xử lý sự cố
 
