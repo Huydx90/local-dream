@@ -273,8 +273,7 @@ console.log(result.text, result.segments);
 ~~~
 
 Lưu ý: /asr/stream hiện stream kết quả nhận dạng qua SSE sau khi upload xong phần audio.
-Nó chưa phải giao thức microphone hai chiều liên tục. Mỗi request giới hạn 12 MiB; request body
-phải có Content-Length (không dùng chunked upload).
+Nó chưa phải giao thức microphone hai chiều liên tục. Mỗi request giới hạn 12 MiB; Ktor đọc body theo stream và kiểm tra giới hạn thực tế, hỗ trợ cả Content-Length lẫn chunked upload.
 
 ### TTS: Kokoro
 
