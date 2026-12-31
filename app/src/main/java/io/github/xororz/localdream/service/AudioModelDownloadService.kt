@@ -253,6 +253,14 @@ class AudioModelDownloadService : Service() {
 
         private val _downloadState = MutableStateFlow<DownloadState>(DownloadState.Idle)
         val downloadState: StateFlow<DownloadState> = _downloadState
+        val isBusy: Boolean
+            get() = when (_downloadState.value) {
+                is DownloadState.Queued,
+                is DownloadState.Downloading,
+                is DownloadState.Verifying,
+                is DownloadState.Installing -> true
+                else -> false
+            }
 
         /**
          * Queue one audio download unless a model move or another download is
