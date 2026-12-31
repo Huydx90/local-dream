@@ -99,7 +99,7 @@ class KokoroRuntime : AutoCloseable {
                     defaultVoiceId = defaultVoiceId,
                     speakingRate = speakingRate,
                     targetBucket = targetBucket,
-                    cacheDirectory = File(context.cacheDir, CACHE_DIR).absolutePath,
+                    cacheDir = File(context.cacheDir, CACHE_DIR).absolutePath,
                 )
                 TextToSpeech.create(options)
             }
