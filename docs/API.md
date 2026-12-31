@@ -289,8 +289,8 @@ Request:
 {"text":"Hello from Local Dream.","voice_id":"af_heart"}
 ~~~
 
-voice_id có thể bỏ qua để dùng af_heart, hoặc chọn một voice có trong kokoro_voices
-trả về bởi GET /models. Kokoro-82M có 54 voice trên 9 locale; không có tiếng Việt.
+voice_id có thể bỏ qua để dùng af_heart, hoặc chọn trường id trong danh sách kokoro_voices
+trả về bởi GET /models (mỗi mục có id, name, locale). Kokoro-82M có 54 voice trên 9 locale; không có tiếng Việt.
 
 ### Giới hạn và bảo mật
 
