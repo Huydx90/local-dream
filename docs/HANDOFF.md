@@ -6,7 +6,7 @@ Tài liệu khác: [API.md](API.md) (API tạo ảnh và quản lý), [AUDIO_API
 
 ## 1. Trạng thái
 
-- `master` đang ở **v83**. v84–v89 nằm ở nhánh `claude/quirky-edison-mjg6hn`, **chưa gộp**, chờ chủ repo đồng ý.
+- `master` đang ở **v89** (gộp ngày 01/01/2027). Việc mới làm ở nhánh riêng, chờ chủ repo đồng ý rồi mới gộp.
 
 | Bản | Nội dung | Trên điện thoại |
 |---|---|---|
@@ -23,10 +23,9 @@ Tài liệu khác: [API.md](API.md) (API tạo ảnh và quản lý), [AUDIO_API
 
 1. **Đăng nốt Glosso NPU.** Release `glosso-npu-sm8750-v1` đã có `model.bin.part0` (đúng mã), nhưng lúc viết file này **còn thiếu `model.bin.part1`** (343.817.216 byte, SHA-256 `214d007801554137809e083ca4305a4d2272a2dd6072c6d688016b057a9932d7`). Từ v89 app tự tải và ghép các phần, không cần đăng `model.bin`. File ghép: 743.817.216 byte, SHA-256 `9c61f610fc84e488fef1e7be7c0e64cd023b5ac532955ede3fedec9f6d7830ef`. Cũng có thể dùng nút **Import files**. Mất file thì biên dịch lại (mục 4); file mới có thể khác mã, khi đó phải sửa `AudioModels.kt`.
 2. **Thử trên điện thoại:** Glosso (CPU) fp32 và Glosso (NPU), bằng tab **Phát âm**, nút **So sánh**.
-3. **Hỏi chủ repo** có gộp v84–v89 vào `master` không.
-4. **Đề xuất chưa được trả lời, chưa làm:** cho để trống `model` ở `/v1/audio/phonemes`; thêm `max_seconds` và `outputs` vào `/v1/models`; lấy NPU làm mặc định cho phát âm; giữ WakeLock khi bật Device Link.
-5. **Bảo mật:** việc thay khóa ký là việc riêng, không gộp chung với tính năng. Đổi khóa sẽ làm app đang cài không cập nhật đè được, phải hỏi chủ repo trước.
-6. **Lỗi cũ:** 3 test `RemoteHostCorsTest` và 1 lỗi ktlint ở `RemoteHostServer.kt`.
+3. **Đề xuất chưa được trả lời, chưa làm:** cho để trống `model` ở `/v1/audio/phonemes`; thêm `max_seconds` và `outputs` vào `/v1/models`; lấy NPU làm mặc định cho phát âm; giữ WakeLock khi bật Device Link.
+4. **Bảo mật:** việc thay khóa ký là việc riêng, không gộp chung với tính năng. Đổi khóa sẽ làm app đang cài không cập nhật đè được, phải hỏi chủ repo trước.
+5. **Lỗi cũ:** 3 test `RemoteHostCorsTest` và 1 lỗi ktlint ở `RemoteHostServer.kt`.
 
 Các nhánh `feature/*`, `docs/*`, `fix/*` trên GitHub là của đợt làm trước. Chưa được chủ repo xác nhận thì không xóa.
 
