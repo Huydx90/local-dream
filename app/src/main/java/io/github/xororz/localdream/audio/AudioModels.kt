@@ -58,7 +58,7 @@ data class AudioModelSpec(
     val downloadBytes: Long = (archive?.size ?: 0) + files.filter { !it.packed }.sumOf { it.size }
 
     /** Folder under `models/audio/`. */
-    val folder: String = "${type.wireName}/$id" + if (npu) "-npu" else ""
+    val folder: String = "${type.wireName}/${id.removeSuffix("-npu")}" + if (npu) "-npu" else ""
 
     fun url(baseUrl: String, file: AudioModelFile): String = file.ownUrl ?: "${baseUrl.trimEnd('/')}/${file.source ?: "$repository/resolve/$revision"}/${file.path}"
 }
@@ -179,7 +179,7 @@ object AudioModels {
     val OPENPRONOUNCE = AudioModelSpec(
         id = "openpronounce-fp16",
         type = AudioModelType.PHONEMES,
-        name = "OpenPronounce",
+        name = "OpenPronounce (CPU)",
         developer = "OpenPronounce",
         version = "wav2vec2-base-phones-en",
         format = "ONNX fp32",
@@ -198,8 +198,13 @@ object AudioModels {
      * The same model compiled by tools/phoneme-npu for the NPU of the
      * Snapdragon 8 Elite, for 3, 5, 10 and 15 s of sound. A newer version of
      * the model has to be compiled and published anew.
+     *
+     * A model of its own rather than a variant, so that both can be there at
+     * once and compared.
      */
     val OPENPRONOUNCE_NPU_SM8750 = OPENPRONOUNCE.copy(
+        id = "openpronounce-fp16-npu",
+        name = "OpenPronounce (NPU)",
         format = "QNN context binary fp16",
         backend = "NPU · Snapdragon 8 Elite (SM8750)",
         npu = true,

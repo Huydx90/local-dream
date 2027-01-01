@@ -133,10 +133,25 @@ class AudioVariantsTest {
     }
 
     @Test
+    fun aModelForTheNpuAloneIsRefusedAfterItCrashedTheAppTwice() {
+        val spec = fakeSpec(AudioModels.OPENPRONOUNCE_NPU_SM8750)
+        installFiles(models, spec)
+        val registry = fakeRegistry(models, npuGuard = NpuGuard(guardFile, 1), specs = listOf(spec))
+        runBlocking { registry.load(spec.id).await() }
+        runBlocking { registry.unload(spec.id).await() }
+        repeat(2) { NpuGuard(guardFile, 1).starting() }
+        val error = runCatching { runBlocking { registry.load(spec.id).await() } }.exceptionOrNull() as AudioException
+        assertEquals(AudioError.SERVICE_UNAVAILABLE, error.error)
+        assertTrue(registry.status(spec.id).value.downloaded)
+    }
+
+    @Test
     fun phonemeModelForTheNpuComesFromItsRelease() {
         val spec = AudioModels.OPENPRONOUNCE_NPU_SM8750
-        val of = AudioModels.forDevice(npu = true).filter { it.id == spec.id }
-        assertEquals(listOf(spec, AudioModels.OPENPRONOUNCE), of)
+        // Two models, so that they can be compared, and two folders.
+        val offered = AudioModels.forDevice(npu = true).filter { "OpenPronounce" in it.name }
+        assertEquals(listOf("openpronounce-fp16-npu", "openpronounce-fp16"), offered.map { it.id })
+        assertEquals(listOf("phonemes/openpronounce-fp16-npu", "phonemes/openpronounce-fp16"), offered.map { it.folder })
         assertEquals(AudioModels.OPENPRONOUNCE.outputs, spec.outputs)
         // The name that Wav2Vec2Runtime looks for.
         val file = spec.files.single()

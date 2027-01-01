@@ -361,6 +361,13 @@ class AudioRuntimeRegistry(
             val before = availableMemory()
             val failure = locked {
                 try {
+                    // Of several variants such a one is not even tried.
+                    if (spec.npu && npuGuard?.allows() == false) {
+                        throw AudioException(
+                            AudioError.SERVICE_UNAVAILABLE,
+                            "The NPU stopped the app twice and is not used until the next update. Get the CPU version.",
+                        )
+                    }
                     if (before < spec.requiredMemoryBytes) {
                         throw AudioException(
                             AudioError.SERVICE_UNAVAILABLE,
@@ -551,7 +558,7 @@ class AudioRuntimeRegistry(
                         AudioModelType.PHONEMES -> RunStats.Type.PHONEMES
                     }
                     RunStats.getInstance(app).add(
-                        RunStats.Run(System.currentTimeMillis(), type, if (spec.npu) "${spec.id} (NPU)" else spec.id, ms, seconds),
+                        RunStats.Run(System.currentTimeMillis(), type, if (spec.npu) "${spec.id.removeSuffix("-npu")} (NPU)" else spec.id, ms, seconds),
                     )
                 },
                 npuGuard = NpuGuard(File(app.filesDir, "audio_npu_starting"), BuildConfig.VERSION_CODE),

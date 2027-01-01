@@ -279,6 +279,12 @@ a{color:var(--accent)}
     <p id="sayMsg" role="status"></p><audio id="sayPlayer" controls hidden></audio>
   </section>
   <section id="sayOut" hidden><h2>Các âm nghe được</h2><p id="sayIpa"></p><div id="sayList"></div><p class="hint">Số dưới mỗi âm là độ chắc chắn của model. Âm dưới 60% được tô đỏ. Đây không phải điểm phát âm.</p></section>
+  <section><h2>So sánh tốc độ</h2>
+    <p class="hint">Chạy cùng một câu qua mọi model phát âm đã tải: một lượt khởi động rồi 5 lượt đo, lần lượt từng model. Dùng file đã chọn, nếu không có thì dùng câu vừa đọc hoặc vừa ghi; quá 15 giây thì cắt bớt.</p>
+    <button id="sayRace" style="justify-self:start">So sánh</button><p id="raceMsg" role="status"></p>
+    <div class="scroll"><table id="race" hidden><thead><tr><th>Model</th><th>Chạy trên</th><th>Lượt đầu</th><th>Model chạy</th><th>Nhanh nhất</th><th>Cả lượt gọi</th><th>So với thời gian thực</th><th>Trùng âm</th></tr></thead><tbody></tbody></table></div>
+    <p class="hint" id="raceNote" hidden>“Model chạy”, “Cả lượt gọi” là số ở giữa của 5 lượt. “Lượt đầu” gồm cả nạp model nếu chưa nạp. “Trùng âm” là tỉ lệ khung 20 ms có cùng âm với model ở dòng đầu.</p>
+  </section>
 </div>
 <div class="view" id="docs" role="tabpanel" aria-labelledby="t-docs" hidden>
   <section><p class="hint">Mọi API của điện thoại. Bấm vào một dòng để xem tham số, lỗi, lệnh curl và gọi thử. API không có mật khẩu: chỉ dùng trong mạng tin cậy.</p><label>Tìm<input id="docsFind" type="search" placeholder="Ví dụ: audio, model, 8081" autocomplete="off"></label></section>
@@ -685,7 +691,8 @@ const ABOUT = {
   upscaler_realistic: { about: "Phóng to 4 lần cho ảnh chụp, khử nhiễu và vết nén JPEG.", by: "Kim2091", base: "UltraSharpV2 Lite (RealPLKSR)", license: "CC BY-NC-SA 4.0 (không dùng thương mại)", links: [["Hugging Face", HF + "Kim2091/UltraSharpV2"]] },
   parakeet: { about: "Nhận dạng tiếng Anh, tự thêm dấu câu và viết hoa. 600 triệu tham số.", base: "FastConformer TDT", links: [["GitHub", GH + "NVIDIA/NeMo"], ["Hugging Face", HF + "nvidia/parakeet-tdt-0.6b-v2"], ["sherpa-onnx", GH + "k2-fsa/sherpa-onnx"]] },
   kokoro: { about: "Đọc tiếng Anh với 28 giọng Mỹ và Anh. Chỉ 82 triệu tham số nhưng giọng tự nhiên.", base: "StyleTTS 2", links: [["GitHub", GH + "hexgrad/kokoro"], ["Hugging Face", HF + "hexgrad/Kokoro-82M"], ["sherpa-onnx", GH + "k2-fsa/sherpa-onnx"]] },
-  "openpronounce-fp16": { about: "Cho biết âm vị nào được phát ra, 50 lần mỗi giây, để chấm phát âm. App khác gọi qua API và tự tính điểm. Thử ở tab Phát âm.", base: "wav2vec2 large, 392 âm vị", links: [["Hugging Face", HF + "OpenPronounce/wav2vec2-base-phones-en"]] },
+  "openpronounce-fp16": { about: "Cho biết âm vị nào được phát ra, 50 lần mỗi giây, để chấm phát âm. App khác gọi qua API và tự tính điểm. Thử và so tốc độ ở tab Phát âm.", base: "wav2vec2 base, 392 âm vị", links: [["GitHub", GH + "OpenPronounce/OpenPronounce"], ["Hugging Face", HF + "OpenPronounce/wav2vec2-base-phones-en"]] },
+  "openpronounce-fp16-npu": { about: "Cùng model OpenPronounce, biên dịch cho NPU Snapdragon 8 Elite. Nhận tối đa 15 giây mỗi lần.", base: "wav2vec2 base, 392 âm vị", links: [["GitHub", GH + "OpenPronounce/OpenPronounce"], ["Hugging Face", HF + "OpenPronounce/wav2vec2-base-phones-en"]] },
   "glosso-fp16": { about: "Model âm vị đa ngôn ngữ mà Glosso dùng để chấm phát âm. Bản CPU cần khoảng 2,4 GB RAM trống.", by: "Meta (Facebook)", base: "wav2vec2 large (LV-60), 392 âm vị", links: [["GitHub", GH + "repomesh/glosso"], ["Hugging Face", HF + "facebook/wav2vec2-lv-60-espeak-cv-ft"], ["Bản ONNX", HF + "onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX"]] },
 };
 const DMD2 = ["DMD2", GH + "tianweiy/DMD2"];
@@ -1652,12 +1659,42 @@ function listPhonemeModels() {
   if (have.some(m => m.id === chosen)) $("sayModel").value = chosen;
   $("sayModel").disabled = !have.length; $("sayNone").hidden = !connected || have.length > 0;
 }
+let lastSaid = null;
+// The phoneme of every frame.
+function best({ shape: [frames, width], bytes }) {
+  const all = new Uint16Array(bytes);
+  return Array.from({ length: frames }, (_, f) => { const row = Array.from(all.subarray(f * width, (f + 1) * width), half); return row.indexOf(Math.max(...row)); });
+}
+const middle = list => [...list].sort((a, b) => a - b)[list.length >> 1];
+$("sayRace").onclick = () => act("sayRace", "raceMsg", async () => {
+  const blob = $("sayFile").files[0] || lastSaid || lastSpeech, ids = audioInfo.filter(m => m.type === "phonemes" && m.downloaded).map(m => m.id);
+  if (!ids.length) throw new Error("Chưa tải model phát âm nào.");
+  if (!blob) throw new Error("Hãy chọn file, ghi âm, hoặc bấm “Đọc” ở tab Âm thanh trước.");
+  const samples = (await decodeSound(blob).catch(() => { throw new Error("Trình duyệt không đọc được file âm thanh này."); })).slice(0, 15 * 16000), seconds = samples.length / 16000;
+  const body = $("race").tBodies[0]; body.replaceChildren(); $("race").hidden = $("raceNote").hidden = false;
+  let first = null;
+  for (const id of ids) {
+    const row = put("tr"), cells = [id, ...Array(7).fill("")].map(text => put("td", text)); row.append(...cells); body.append(row);
+    const fill = (...values) => values.forEach((v, i) => { cells[i + 1].textContent = v; });
+    const call = async () => { const start = performance.now(), { about, tensors } = await phonemes(id, samples); return { ms: performance.now() - start, about, tensors }; };
+    fill("đang chạy…");
+    try {
+      const warm = await call(), runs = [];
+      for (let i = 0; i < 5; i++) { report("raceMsg", `${id}: lượt ${i + 1}/5…`); runs.push(await call()); }
+      const ran = runs.map(r => +r.about.inference_ms), heard = best(warm.tensors.logits); first ||= heard;
+      fill((warm.about.backend || "cpu").toUpperCase(), `${num(warm.ms, 0)} ms`, `${num(middle(ran), 0)} ms`, `${num(Math.min(...ran), 0)} ms`, `${num(middle(runs.map(r => r.ms)), 0)} ms`, `${num(seconds * 1000 / Math.max(1, middle(ran)))} lần`, `${num(100 * heard.filter((p, i) => p === first[i]).length / heard.length)}%`);
+    } catch (error) { fill("lỗi"); cells[1].className = "bad"; cells[2].textContent = error.message; cells[2].colSpan = 6; cells.slice(3).forEach(c => c.remove()); }
+  }
+  await refreshAudio();
+  return `Xong, câu dài ${num(seconds)} giây, cả bài đo`;
+});
 async function pronounce(button, blob) {
   $("sayOut").hidden = true;
   await act(button, "sayMsg", async () => {
     if (!blob) throw new Error(button === "sayLast" ? "Chưa có câu nào. Hãy bấm “Đọc” ở tab Âm thanh trước." : "Hãy chọn file trước.");
     if (!$("sayModel").value) throw new Error("Chưa tải model phát âm nào.");
     const samples = await decodeSound(blob).catch(() => { throw new Error("Trình duyệt không đọc được file âm thanh này."); });
+    lastSaid = blob;
     $("sayPlayer").src = URL.createObjectURL(blob); $("sayPlayer").hidden = false;
     const { about, tensors } = await phonemes($("sayModel").value, samples), found = spell(tensors.logits);
     $("sayIpa").textContent = found.length ? `/${found.map(p => p.phone).join(" ")}/` : "Không nghe thấy âm nào.";
@@ -1727,7 +1764,7 @@ const API = [
     { path: "/v1/models", about: "Model âm thanh đã tải", returns: "{\"object\": \"list\", \"data\": [{\"id\", \"object\", \"type\"}]}" },
     { path: "/v1/audio/speech", about: "Đọc chữ thành tiếng", fields: [["input", 1, "Chữ tiếng Anh, tối đa 4096 ký tự"], ["model", 0, "kokoro"], ["voice", 0, "Trống là giọng mặc định"], ["speed", 0, "0.25 đến 4"], ["response_format", 0, "wav (mặc định) hoặc pcm"]], json: () => ({ model: "kokoro", input: "Hello there.", response_format: "wav" }), returns: "File WAV, hoặc PCM 16-bit gửi dần", errors: OPENAI_ERRORS, file: "hello.wav" },
     { path: "/v1/audio/transcriptions", about: "Nghe rồi chép thành chữ", form: [["file", 1, "WAV PCM 16-bit, 8 đến 48 kHz, tối đa 12 MiB. Trang này tự đổi định dạng"], ["model", 0, "parakeet", "parakeet"], ["language", 0, "Chỉ nhận en"], ["response_format", 0, "json, verbose_json hoặc text", "json"]], returns: "{\"text\"}", errors: OPENAI_ERRORS },
-    { path: "/v1/audio/phonemes", about: "Số liệu âm vị để chấm phát âm", form: [["file", 1, "WAV PCM 16-bit, một kênh, 16000 Hz, 0,25 đến 30 giây. Trang này tự đổi định dạng"], ["model", 1, "openpronounce-fp16 hoặc glosso-fp16", "openpronounce-fp16"], ["outputs", 0, "logits, hidden20 (hidden20 chỉ có ở OpenPronounce)", "logits"]], returns: "File safetensors kiểu F16: logits [T, 392], hidden20 [T, 1024]. T = (số mẫu - 400) / 320 + 1, lấy phần nguyên. Model tự nạp ở lần gọi đầu.", errors: "400 bad_audio, audio_too_short, bad_output; 404 model_not_found; 413 audio_too_long; 500 internal; 503 busy. Dạng {\"error\": {\"code\", \"message\"}}.", file: "out.safetensors" },
+    { path: "/v1/audio/phonemes", about: "Số liệu âm vị để chấm phát âm", form: [["file", 1, "WAV PCM 16-bit, một kênh, 16000 Hz, 0,25 đến 30 giây. Trang này tự đổi định dạng"], ["model", 1, "openpronounce-fp16 (CPU), openpronounce-fp16-npu (NPU) hoặc glosso-fp16", "openpronounce-fp16"], ["outputs", 0, "logits, hidden20 (hidden20 chỉ có ở OpenPronounce)", "logits"]], returns: "File safetensors kiểu F16: logits [T, 392], hidden20 [T, 1024]. T = (số mẫu - 400) / 320 + 1, lấy phần nguyên. Model tự nạp ở lần gọi đầu.", errors: "400 bad_audio, audio_too_short, bad_output; 404 model_not_found; 413 audio_too_long; 500 internal; 503 busy. Dạng {\"error\": {\"code\", \"message\"}}.", file: "out.safetensors" },
   ] },
   { port: 8082, name: "Âm thanh, riêng của Local Dream", list: [
     { path: "/health", about: "Server âm thanh có chạy không", returns: "{\"status\": \"ok\", \"service\", \"version\"}" },
