@@ -1758,7 +1758,7 @@ async function show(response, out) {
   out.append(pre);
   if (type.includes("octet-stream")) {
     const data = await response.arrayBuffer(), size = Number(new DataView(data).getBigUint64(0, true));
-    pre.textContent = `${mb(data.byteLength)} safetensors, phần đầu:\n${JSON.stringify(JSON.parse(new TextDecoder().decode(new Uint8Array(data, 8, size))), null, 2)}`;
+    pre.textContent = `${num(data.byteLength / 1024, 0)} KB safetensors, phần đầu:\n${JSON.stringify(JSON.parse(new TextDecoder().decode(new Uint8Array(data, 8, size))), null, 2)}`;
   } else if (type.includes("event-stream")) {
     for await (const { name, data } of events(response)) {
       pre.textContent += `${name}: ${JSON.stringify(data, (k, v) => typeof v === "string" && v.length > 300 ? `${v.slice(0, 40)}… (${v.length} ký tự)` : v)}\n`;

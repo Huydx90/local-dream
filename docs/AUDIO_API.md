@@ -57,7 +57,7 @@ Không có trong API của OpenAI. Chạy model âm vị rồi trả về số l
 
 | Trường | Ghi chú |
 |---|---|
-| `file` | Bắt buộc. WAV PCM 16-bit, mono, đúng 16000 Hz, 0,25–30 giây |
+| `file` | Bắt buộc. WAV PCM 16-bit, mono, đúng 16000 Hz, 0,25–30 giây (bản NPU của OpenPronounce: tối đa 15 giây) |
 | `model` | Bắt buộc. `openpronounce-fp16` hoặc `glosso-fp16` |
 | `outputs` | Các đầu ra, cách nhau bằng dấu phẩy. OpenPronounce có `logits` và `hidden20`; Glosso có `logits`. Mặc định `logits` |
 
@@ -79,7 +79,7 @@ Lỗi có dạng `{"error":{"code":"...","message":"..."}}`, `message` là tiế
 | 400 | `audio_too_short` | Ngắn hơn 0,25 giây |
 | 400 | `bad_output` | Model không có đầu ra đó |
 | 404 | `model_not_found` | Model không có hoặc chưa tải |
-| 413 | `audio_too_long` | Dài hơn 30 giây |
+| 413 | `audio_too_long` | Dài hơn 30 giây, hoặc 15 giây với bản NPU |
 | 500 | `internal` | Model gặp lỗi |
 | 503 | `busy` | Hàng đợi đã đủ 4, hoặc không đủ RAM để nạp |
 
@@ -160,6 +160,9 @@ curl http://<IP>:8082/tts/synthesize -d '{"text":"Hello there."}' -o out.wav
 - Đã có bản CPU thì app vẫn dùng được ngay; tab Audio Model có thêm nút tải bản NPU. `POST /models/parakeet/download` không tự tải thêm bản NPU trong trường hợp này.
 - NPU không khởi động được thì app dùng bản CPU nếu đã tải, chưa tải thì báo để tải. Nếu driver làm app dừng đột ngột 2 lần khi nạp, app ngừng thử NPU cho tới lần cập nhật sau.
 - Chỉ phần nặng nhất (encoder) chạy NPU; hai phần nhỏ chạy theo từng chữ (decoder, joiner) chạy CPU, để không phải chờ NPU nhiều lần khi đang tạo ảnh. Hai việc chạy cùng lúc vẫn có thể làm nhau chậm lại đôi chút.
+- **OpenPronounce** cũng có bản NPU (328 MB), app tải từ [Releases của repo này](https://github.com/Huydx90/local-dream/releases/tag/openpronounce-npu-sm8750-v1). Tên model vẫn là `openpronounce-fp16`. Bản này nhận tối đa 15 giây mỗi lần; dài hơn trả lỗi 413 `audio_too_long`. Âm thanh được chèn im lặng cho đủ 3, 5, 10 hoặc 15 giây rồi cắt kết quả lại, nên số khung trả về không đổi.
+- File NPU đó do `tools/phoneme-npu/convert.py` tạo ra cho đúng phiên bản model và đúng chip này. Khi OpenPronounce có bản mới, hoặc cần cho chip khác, phải biên dịch lại, đăng bản mới, rồi sửa `AudioModels.kt`. App ghim đúng file đã chọn nên bản đang dùng không bị ảnh hưởng.
+- Glosso chạy CPU trên mọi máy.
 - Kokoro chạy CPU: chưa có bản Kokoro cho NPU Snapdragon. App dùng bản fp32 vì bản int8 chậm hơn khoảng 3 lần.
 - Xóa model sẽ xóa cả hai bản.
 

@@ -133,6 +133,18 @@ class AudioVariantsTest {
     }
 
     @Test
+    fun phonemeModelForTheNpuComesFromItsRelease() {
+        val spec = AudioModels.OPENPRONOUNCE_NPU_SM8750
+        val of = AudioModels.forDevice(npu = true).filter { it.id == spec.id }
+        assertEquals(listOf(spec, AudioModels.OPENPRONOUNCE), of)
+        assertEquals(AudioModels.OPENPRONOUNCE.outputs, spec.outputs)
+        // The name that Wav2Vec2Runtime looks for.
+        val file = spec.files.single()
+        assertEquals("model.bin", file.path)
+        assertTrue(spec.url("https://huggingface.co", file).startsWith("https://github.com/Huydx90/local-dream/releases/download/"))
+    }
+
+    @Test
     fun npuModelIsPinnedAndHearsWhatIsSent() {
         val spec = AudioModels.PARAKEET_NPU_SM8750
         assertEquals(AudioModels.PARAKEET.id, spec.id)
@@ -145,6 +157,10 @@ class AudioVariantsTest {
             spec.files.filter { !it.packed },
         )
         assertEquals(AudioModels.ALL, AudioModels.forDevice(npu = false))
+        assertEquals(
+            listOf(spec, AudioModels.PARAKEET, AudioModels.KOKORO),
+            AudioModels.forDevice(npu = true, phonemes = false),
+        )
         assertEquals(listOf(AudioModels.PARAKEET, AudioModels.KOKORO), AudioModels.forDevice(npu = false, phonemes = false))
     }
 }

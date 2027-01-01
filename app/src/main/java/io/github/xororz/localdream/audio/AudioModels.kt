@@ -194,6 +194,27 @@ object AudioModels {
         outputs = mapOf("logits" to PHONEMES, "hidden20" to HIDDEN),
     )
 
+    /**
+     * The same model compiled by tools/phoneme-npu for the NPU of the
+     * Snapdragon 8 Elite, for 3, 5, 10 and 15 s of sound. A newer version of
+     * the model has to be compiled and published anew.
+     */
+    val OPENPRONOUNCE_NPU_SM8750 = OPENPRONOUNCE.copy(
+        format = "QNN context binary fp16",
+        backend = "NPU · Snapdragon 8 Elite (SM8750)",
+        npu = true,
+        // Not measured on a phone: the size of the file and room to work.
+        requiredMemoryBytes = 600 * MB,
+        files = listOf(
+            AudioModelFile(
+                "model.bin",
+                327_737_344L,
+                "71479aa8b25dd3375a8e50c192b7e747a8b9571f056639d4fd675e5b1c2d076d",
+                source = "https://github.com/Huydx90/local-dream/releases/download/openpronounce-npu-sm8750-v1",
+            ),
+        ),
+    )
+
     /** The model that Glosso scores pronunciation with, trained by Facebook for many languages. */
     val GLOSSO = AudioModelSpec(
         id = "glosso-fp16",
@@ -220,5 +241,5 @@ object AudioModels {
      * What to offer; of models with the same id the first one that works is
      * used. Without [phonemes] the app was built without the code for these.
      */
-    fun forDevice(npu: Boolean, phonemes: Boolean = true): List<AudioModelSpec> = (if (npu) listOf(PARAKEET_NPU_SM8750) + ALL else ALL).filter { phonemes || it.type != AudioModelType.PHONEMES }
+    fun forDevice(npu: Boolean, phonemes: Boolean = true): List<AudioModelSpec> = (if (npu) listOf(PARAKEET_NPU_SM8750, OPENPRONOUNCE_NPU_SM8750) + ALL else ALL).filter { phonemes || it.type != AudioModelType.PHONEMES }
 }
