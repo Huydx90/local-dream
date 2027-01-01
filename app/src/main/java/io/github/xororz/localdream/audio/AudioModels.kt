@@ -257,8 +257,8 @@ object AudioModels {
         files = listOf(
             AudioModelFile(
                 "model.bin",
-                0L,
-                "TODO",
+                743_817_216L,
+                "9c61f610fc84e488fef1e7be7c0e64cd023b5ac532955ede3fedec9f6d7830ef",
                 source = "https://github.com/Huydx90/local-dream/releases/download/glosso-npu-sm8750-v1",
             ),
         ),
