@@ -220,22 +220,27 @@ object AudioModels {
         ),
     )
 
-    /** The model that Glosso scores pronunciation with, trained by Facebook for many languages. */
+    /**
+     * The model that Glosso scores pronunciation with, trained by Facebook for
+     * many languages. In fp32 although its name says otherwise, which is what
+     * clients call it: ONNX Runtime refuses the fp16 file on processors that
+     * compute in fp16, as it has no Gelu for that, and on others it needs as
+     * much memory.
+     */
     val GLOSSO = AudioModelSpec(
         id = "glosso-fp16",
         type = AudioModelType.PHONEMES,
         name = "Glosso",
         developer = "Facebook",
         version = "wav2vec2-lv-60-espeak-cv-ft",
-        format = "ONNX fp16",
+        format = "ONNX fp32",
         backend = "CPU · arm64-v8a",
         license = "Apache 2.0",
         repository = "onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX",
         revision = "c69750f5043e5e1f8a71ab95dd3b98338c280c92",
-        // ONNX Runtime has no half floats on the CPU and doubles the size of the model.
         requiredMemoryBytes = 2400 * MB,
         files = listOf(
-            AudioModelFile("onnx/model_fp16.onnx", 632_331_247L, "7ff53b55abe98dc26da93f445e39d33b95491d4f0292e1fef5bcbfa40aa22932"),
+            AudioModelFile("onnx/model.onnx", 1_264_009_987L, "93265694093f5f91497181ed9d7791f43bc818d2e23c46caf988fd9b8b1a1fba"),
         ),
         outputs = mapOf("logits" to PHONEMES),
     )

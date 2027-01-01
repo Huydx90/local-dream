@@ -273,7 +273,7 @@ a{color:var(--accent)}
     <p class="hint">Nghe một câu rồi cho biết từng âm đã phát ra, viết bằng ký hiệu phiên âm quốc tế (IPA). Trang này chỉ để thử model: việc chấm điểm do app gọi API tự làm.</p>
     <label>Model<select id="sayModel" disabled><option value="">Kết nối để xem model</option></select></label>
     <p class="hint" id="sayNone" hidden>Chưa tải model phát âm nào. Tải OpenPronounce hoặc Glosso ở tab Model, hoặc trong app.</p>
-    <label>File âm thanh, dài 0,25 đến 30 giây<input id="sayFile" type="file" accept="audio/*,video/*"></label>
+    <label>File âm thanh, dài 0,25 đến 30 giây (bản NPU: tối đa 15 giây)<input id="sayFile" type="file" accept="audio/*,video/*"></label>
     <div class="acts"><button class="main" id="sayRec">Ghi âm</button><button id="sayGo">Chạy với file</button><button id="sayLast">Dùng câu vừa đọc ở tab Âm thanh</button></div>
     <p class="hint" id="sayMic" hidden>Trình duyệt chỉ cho ghi âm khi mở trang ngay trên điện thoại (nút mở trang web trong app) hoặc mở file api_test.html trên máy tính. Ở đây bạn vẫn chọn file được.</p>
     <p id="sayMsg" role="status"></p><audio id="sayPlayer" controls hidden></audio>
