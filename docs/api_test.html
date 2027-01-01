@@ -73,14 +73,15 @@ video,audio{max-width:100%;width:100%}video{max-height:72vh}
   <button role="tab" id="t-logs" aria-controls="logs" aria-selected="false">Nhật ký</button>
 </nav>
 <div class="view" id="auto" role="tabpanel" aria-labelledby="t-auto">
-  <p class="hint">Chạy lần lượt mọi API và báo kết quả. Trong lúc chạy, điện thoại sẽ nạp model, tạo vài ảnh rồi dừng model ảnh. Trang không tự tải model nào.</p>
+  <p class="hint">Bấm một lần, trang tự kết nối, nạp model, thử mọi API rồi đo tốc độ khi chạy riêng và khi tạo ảnh, nghe, đọc cùng lúc. Nút “Chỉ đo tốc độ” bỏ qua phần thử API. Xong thì model ảnh được dừng. Trang không tự tải model nào. Giữ app mở và màn hình sáng trong lúc chạy.</p>
   <div class="checks">
     <label><input type="checkbox" id="g-control" checked>Điều khiển (8808)</label>
     <label><input type="checkbox" id="g-image" checked>Ảnh và video (8081)</label>
     <label><input type="checkbox" id="g-audio" checked>Âm thanh (8082)</label>
+    <label><input type="checkbox" id="g-speed" checked>Tốc độ và chạy cùng lúc</label>
   </div>
   <label>Model tạo ảnh để thử<select id="autoModel" disabled><option value="">Kết nối để xem model</option></select></label>
-  <div class="acts"><button class="main" id="runAll" disabled>Chạy kiểm tra</button><button id="stopAll" hidden>Dừng</button><button id="report" hidden>Sao chép báo cáo</button></div>
+  <div class="acts"><button class="main" id="runAll">Chạy tất cả</button><button id="runSpeed">Chỉ đo tốc độ</button><button id="stopAll" hidden>Dừng</button><button id="report" hidden>Sao chép báo cáo</button></div>
   <p id="summary" role="status"></p>
   <table id="results" hidden><thead><tr><th>Kết quả</th><th>Mục</th><th>Thời gian</th><th>Chi tiết</th></tr></thead><tbody></tbody></table>
 </div>
@@ -207,9 +208,12 @@ async function control(path, body, signal) {
   return json;
 }
 
-$("conn").onsubmit = async event => {
-  event.preventDefault();
-  if (job || testing) return;
+let connected = false, connecting = null;
+$("conn").onsubmit = event => { event.preventDefault(); if (!job && !testing) connect(); };
+// A call made while another is under way gets the outcome of that one.
+const connect = () => connecting ||= openHost().finally(() => { connecting = null; });
+async function openHost() {
+  connected = false;
   host = $("ip").value.trim().replace(/^https?:\/\//, "").replace(/[/:].*$/, "");
   $("connect").disabled = true;
   $("link").textContent = "Đang kết nối…";
@@ -226,21 +230,21 @@ $("conn").onsubmit = async event => {
     const status = await control("/status");
     const first = models.find(m => m.id === status.serving_model_id) || models.find(m => !VIDEO.test(m.dit_kind)) || models[0];
     $("model").disabled = $("autoModel").disabled = $("go").disabled = $("count").disabled = !first;
-    $("runAll").disabled = false;
     $("stop").disabled = false;
     if (first) { $("model").value = $("autoModel").value = first.id; pick(); say(""); }
     else say("Điện thoại chưa có model tạo ảnh nào. Hãy tải một model trong app.", true);
   } catch (error) {
     $("link").textContent = "Chưa kết nối.";
-    $("model").disabled = $("autoModel").disabled = $("go").disabled = $("stop").disabled = $("count").disabled = $("runAll").disabled = $("upGo").disabled = true;
+    $("model").disabled = $("autoModel").disabled = $("go").disabled = $("stop").disabled = $("count").disabled = $("upGo").disabled = true;
     say(error.message, true); $("summary").textContent = error.message;
     $("connect").disabled = false;
     return;
   }
+  connected = true;
   $("summary").textContent = "";
   $("connect").disabled = false;
   await refreshAudio();
-};
+}
 
 const model = () => models.find(m => m.id === $("model").value);
 const fixed = m => m.is_sdxl || m.is_anima;
@@ -386,7 +390,7 @@ async function* events(response) {
 }
 
 function busy(on) {
-  $("go").disabled = $("model").disabled = $("runAll").disabled = $("count").disabled = $("connect").disabled = $("stop").disabled = on;
+  $("go").disabled = $("model").disabled = $("runAll").disabled = $("runSpeed").disabled = $("count").disabled = $("connect").disabled = $("stop").disabled = on;
   $("cancel").hidden = $("bar").hidden = !on;
   $("bar").removeAttribute("value");
 }
@@ -853,22 +857,141 @@ async function testAudio() {
     return result;
   });
 }
-$("runAll").onclick = async () => {
+// ---- Speed, alone and side by side ----
+const SHORT = "Once upon a time, there lived a kind girl named Cinderella. She had long golden hair, blue eyes, and a gentle smile. She lived with her stepmother and two stepsisters in a large house.";
+const STORY = SHORT + " Her stepmother was unkind and gave her many jobs. Cinderella cleaned the rooms, washed the clothes, and cooked the food every day. Her stepsisters wore beautiful dresses and laughed at her old clothes.";
+// The API does not say which variant of Parakeet is in use, but its download size does.
+const VARIANT = { 438382229: "bản NPU", 447379062: "bản NPU + CPU" };
+const sec = (x, digits = 1) => `${x.toFixed(digits)} giây`;
+const times = (now, alone) => `gấp ${(now / alone).toFixed(1)} lần`;
+const timed = async work => { const start = performance.now(), value = await work(); return { value, seconds: (performance.now() - start) / 1000 }; };
+// How many words of the text were heard, in order.
+function heardWords(text, reference) {
+  const a = words(reference).split(/\s+/), b = words(text).split(/\s+/);
+  let row = new Array(b.length + 1).fill(0);
+  for (const word of a) row = row.reduce((next, above, i) => { next.push(i ? word === b[i - 1] ? row[i - 1] + 1 : Math.max(above, next[i - 1]) : 0); return next; }, []);
+  return { right: row.at(-1), all: a.length };
+}
+// Makes images over and over while work runs, and takes the time per step.
+async function whileDrawing(body, signal, work) {
+  const stop = new AbortController(), all = AbortSignal.any([signal, stop.signal]), steps = [];
+  let last = 0, begun, broke;
+  const started = new Promise((ok, no) => { begun = ok; broke = no; });
+  const drawing = (async () => {
+    for (let failures = 0; !all.aborted;) {
+      last = 0;
+      try { await generate(body, all, () => { const now = performance.now(); if (last) steps.push(now - last); last = now; begun(); }); }
+      // The backend may still be busy with the image called off before.
+      catch (error) { if (all.aborted) return; if (++failures > 5) throw error; await wait(1000, all).catch(() => {}); }
+    }
+  })();
+  drawing.catch(broke);
+  signal.addEventListener("abort", () => broke(signal.reason), { once: true });
+  const failed = new Promise((_, no) => drawing.catch(no));
+  try {
+    await started;
+    steps.length = 0;
+    const value = await Promise.race([work(steps), failed]);
+    // Short work can end before the step it slowed down does.
+    while (!steps.length) await Promise.race([wait(50, all), failed]);
+    return { value, step: steps.reduce((a, b) => a + b) / steps.length / 1000 };
+  } finally { stop.abort(); await drawing.catch(() => {}); }
+}
+async function testSpeed() {
+  const pick = models.find(x => x.id === $("autoModel").value), m = pick && VIDEO.test(pick.dit_kind) ? models.find(x => !VIDEO.test(x.dit_kind)) : pick;
+  heading(`Tốc độ và chạy cùng lúc${m ? `: ${m.name}` : ""}`);
+  const ready = {}, before = [];
+  let info = [];
+  await check("Nạp model nghe và đọc", async s => {
+    info = (await (await audio("/models", { signal: s })).json()).models;
+    for (const a of info) if (a.downloaded) {
+      if (a.loaded) before.push(a.id);
+      await audio(`/models/${a.id}/load`, post("", s)); ready[a.type] = true;
+    }
+    if (!ready.asr && !ready.tts) skip("Chưa tải model âm thanh nào");
+    return info.map(a => `${a.id}: ${ready[a.type] ? VARIANT[a.total_bytes] || "bản CPU" : "chưa tải"}`).join(", ");
+  });
+  const need = (...kinds) => { for (const k of kinds) if (!ready[k]) skip(k === "image" ? "Không có model ảnh đã nạp" : `Cần model ${k.toUpperCase()} đã tải`); };
+  let samples = null, tts = 0, asr = 0, step = 0;
+  const read = async (text, s) => {
+    const r = await timed(() => speech("native", text, { signal: s })), sound = await decodeSound(r.value.blob);
+    return { ...r, sound, length: sound.length / 16000, ratio: r.seconds / (sound.length / 16000) };
+  };
+  const pace = r => `${sec(r.seconds)} cho ${sec(r.length)} âm thanh, ${r.ratio > 1 ? `chậm hơn tốc độ nói ${r.ratio.toFixed(2)} lần` : `nhanh gấp ${(1 / r.ratio).toFixed(1)} lần tốc độ nói`}`;
+  const listen = async s => {
+    if (!samples) skip("Không có âm thanh từ bước đọc");
+    const r = await timed(() => transcript("native", samples, { signal: s })), score = heardWords(r.value.text, STORY);
+    return { ...r, ...score, text: r.value.text };
+  };
+  const good = r => must(r.right >= r.all * 0.9, `Chỉ đúng ${r.right}/${r.all} từ: ${r.text}`);
+  await check(`Đọc ${words(STORY).split(/\s+/).length} từ, máy rảnh`, async s => { need("tts"); const r = await read(STORY, s); samples = r.sound; tts = r.ratio; return pace(r); });
+  await check("Nghe lại đoạn đó, máy rảnh", async s => {
+    need("asr");
+    const runs = []; for (let i = 0; i < 3; i++) runs.push(await listen(s));
+    runs.forEach(good); asr = runs.map(r => r.seconds).sort((a, b) => a - b)[1];
+    return `${sec(asr, 2)} cho ${sec(samples.length / 16000)} âm thanh (giữa của 3 lần), đúng ${runs[0].right}/${runs[0].all} từ`;
+  });
+  let body = null;
+  if (m) {
+    const [width, height] = fixed(m) ? [1024, 1024] : m.resolutions[0] || (m.dit_kind ? [512, 512] : [m.generation_size, m.generation_size]);
+    ready.image = await check(`Nạp model ảnh ở ${width}×${height}`, s => load(m.id, width, height, s));
+    body = { prompt: "a red apple on a wooden table", negative_prompt: "", steps: 50, cfg: m.defaults.cfg, scheduler: m.defaults.scheduler, width, height, seed: 7, output_format: "jpeg" };
+  }
+  await check("Tạo ảnh, không làm gì khác", async s => {
+    need("image");
+    const r = await whileDrawing(body, s, async steps => { while (steps.length < 10) await wait(50, s); });
+    step = r.step; return `${sec(step, 2)} mỗi bước, khoảng ${sec(step * 50)} cho 50 bước`;
+  });
+  const slower = r => `${sec(r.step, 2)} mỗi bước${step ? ` (${times(r.step, step)} lúc rảnh)` : ""}`;
+  await check("Tạo ảnh + nghe cùng lúc", async s => {
+    need("image", "asr");
+    const r = await whileDrawing(body, s, async () => [await listen(s), await listen(s)]);
+    r.value.forEach(good); const mean = (r.value[0].seconds + r.value[1].seconds) / 2;
+    return `Nghe ${sec(mean, 2)}${asr ? ` (${times(mean, asr)} lúc rảnh)` : ""}, đúng ${r.value[0].right}/${r.value[0].all} từ. Ảnh ${slower(r)}`;
+  });
+  await check("Tạo ảnh + đọc cùng lúc", async s => {
+    need("image", "tts");
+    const r = await whileDrawing(body, s, () => read(SHORT, s));
+    return `Đọc ${pace(r.value)}${tts ? ` (${times(r.value.ratio, tts)} lúc rảnh)` : ""}. Ảnh ${slower(r)}`;
+  });
+  await check("Tạo ảnh + nghe + đọc cùng lúc", async s => {
+    need("image", "asr", "tts");
+    const r = await whileDrawing(body, s, () => Promise.all([read(SHORT, s), listen(s)])), [said, got] = r.value;
+    good(got); return `Đọc ${pace(said)}. Nghe ${sec(got.seconds, 2)}, đúng ${got.right}/${got.all} từ. Ảnh ${slower(r)}`;
+  });
+  if (ready.image) await check("Dừng model ảnh", async s => {
+    await control("/stop", { model_id: m.id }, s);
+    for (let i = 0; i < 30; i++) { if ((await control("/status", null, s)).state === "idle") return; await wait(500, s); }
+    throw new Error("Model vẫn chưa dừng sau 15 giây");
+  });
+  const extra = info.filter(a => ready[a.type] && !before.includes(a.id));
+  if (extra.length) await check("Gỡ model âm thanh vừa nạp", async s => { for (const a of extra) await audio(`/models/${a.id}/unload`, post("", s)); });
+}
+const GROUPS = [["g-control", testControl], ["g-image", testImage], ["g-audio", testAudio], ["g-speed", testSpeed]];
+async function runTests(groups) {
   if (job || testing) return;
-  const groups = [["g-control", testControl], ["g-image", testImage], ["g-audio", testAudio]].filter(([id]) => $(id).checked);
   if (!groups.length) { $("summary").textContent = "Hãy chọn ít nhất một nhóm."; return; }
+  if (!connected) {
+    if (!$("ip").value.trim()) { $("summary").textContent = "Nhập IP điện thoại ở trên rồi bấm lại. Lần sau trang sẽ nhớ."; $("ip").focus(); return; }
+    $("runAll").disabled = $("runSpeed").disabled = true; $("summary").textContent = "Đang kết nối…";
+    await connect();
+    $("runAll").disabled = $("runSpeed").disabled = false;
+    if (!connected || job || testing) return;
+  }
   testing = new AbortController(); rows = [];
   $("results").tBodies[0].replaceChildren(); $("results").hidden = false; $("report").hidden = true;
-  $("stopAll").hidden = false; $("runAll").disabled = $("go").disabled = $("connect").disabled = $("stop").disabled = true;
+  $("stopAll").hidden = false; $("runAll").disabled = $("runSpeed").disabled = $("go").disabled = $("connect").disabled = $("stop").disabled = true;
   let done = "Xong.";
-  try { for (const [, run] of groups) await run(); }
+  try { for (const run of groups) await run(); }
   catch (error) { done = testing.signal.aborted ? "Đã dừng." : `Dừng vì lỗi của trang: ${error.message}.`; }
   testing = null;
   tally(done);
   $("stopAll").hidden = true; $("report").hidden = false;
-  $("runAll").disabled = $("connect").disabled = $("stop").disabled = false; $("go").disabled = !models.length;
+  $("runAll").disabled = $("runSpeed").disabled = $("connect").disabled = $("stop").disabled = false; $("go").disabled = !models.length;
   await refreshAudio();
-};
+}
+$("runAll").onclick = () => runTests(GROUPS.filter(([id]) => $(id).checked).map(([, run]) => run));
+$("runSpeed").onclick = () => runTests([testSpeed]);
 $("stopAll").onclick = () => testing?.abort();
 $("report").onclick = async () => {
   const text = [$("link").textContent, $("summary").textContent, ...rows.map(r => r.heading ? `\n${r.heading}` : `[${LABEL[r.state]}] ${r.name}${r.seconds === undefined ? "" : ` (${r.seconds.toFixed(1)} s)`}${r.detail ? `: ${r.detail}` : ""}`)].join("\n");

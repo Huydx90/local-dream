@@ -136,7 +136,7 @@ Muốn APK có phần NPU, chạy `tools/sherpa-onnx-qnn/build.sh` trước khi 
 
 ## 6. Trang thử và kiểm thử
 
-Mở [api_test.html](api_test.html) bằng trình duyệt trên máy tính cùng mạng. Tab **Âm thanh** thử từng chức năng của cả hai nhóm API; tab **Kiểm tra tất cả** chạy lần lượt mọi API và báo kết quả.
+Mở [api_test.html](api_test.html) bằng trình duyệt trên máy tính cùng mạng. Tab **Âm thanh** thử từng chức năng của cả hai nhóm API; tab **Kiểm tra tất cả** chạy lần lượt mọi API và đo tốc độ, kể cả khi tạo ảnh, nghe và đọc cùng lúc; nút **Chỉ đo tốc độ** bỏ qua phần thử API.
 
 `AudioNativeTest` chạy model thật trên máy tính. Cần có:
 - Biến môi trường `LOCALDREAM_AUDIO_MODELS` trỏ tới thư mục model (cấu trúc giống `models/audio` trong app). Không có biến này thì test tự bỏ qua.
