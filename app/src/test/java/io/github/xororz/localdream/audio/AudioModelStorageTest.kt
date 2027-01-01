@@ -350,4 +350,63 @@ class AudioModelStorageTest {
         registry.import("parakeet", listOf(picked("npu.tar.bz2", ARCHIVE_BYTES)))
         assertTrue(registry.status("parakeet").first { it.state == AudioModelState.DOWNLOADED && it.spec.npu }.downloaded)
     }
+
+    /** Publishes "model.onnx" as parts only, and answers ranges like GitHub does. */
+    private fun publishParts(parts: List<ByteArray>, answer: (String) -> MockResponse? = { null }) {
+        files.answer = fun(name: String): MockResponse? {
+            answer(name)?.let { return it }
+            if (name == "model.onnx") return MockResponse().setResponseCode(404)
+            val data = parts.getOrNull(name.substringAfter("model.onnx.part", "").toIntOrNull() ?: return null) ?: return null
+            val (from, to) = files.ranges.last()?.removePrefix("bytes=")?.split("-") ?: return MockResponse().setBody(Buffer().write(data))
+            val end = to.toIntOrNull() ?: data.lastIndex
+            return MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes $from-$end/${data.size}")
+                .setBody(Buffer().write(data, from.toInt(), end + 1 - from.toInt()))
+        }
+    }
+
+    private val whole = CONTENTS.getValue("model.onnx")
+    private val split = listOf(whole.copyOfRange(0, 140_000), whole.copyOfRange(140_000, 280_000), whole.copyOfRange(280_000, whole.size))
+    private val installed get() = File(models, "audio/${FAKE_ASR.folder}/model.onnx")
+
+    @Test
+    fun downloadsAndJoinsAFileThatIsPublishedInParts() = runBlocking {
+        publishParts(split)
+        registry.download("parakeet")
+        registry.awaitState("parakeet", AudioModelState.DOWNLOADED)
+        assertArrayEquals(whole, installed.readBytes())
+        assertEquals(emptyList<String>(), leftovers())
+    }
+
+    @Test
+    fun aMissingPartIsReportedBeforeAnythingIsFetched() = runBlocking {
+        publishParts(split.take(2))
+        registry.download("parakeet")
+        val failed = registry.awaitState("parakeet", AudioModelState.ERROR)
+        assertEquals("The server lacks model.onnx.part2", failed.error)
+        assertEquals(emptyList<String>(), leftovers())
+    }
+
+    @Test
+    fun goesOnWithinThePartWhereADownloadStopped() = runBlocking {
+        publishParts(split)
+        val part = File(models, "audio/.staging/parakeet/model.onnx.part").apply { parentFile!!.mkdirs() }
+        part.writeBytes(whole.copyOfRange(0, 150_000))
+        registry.download("parakeet")
+        registry.awaitState("parakeet", AudioModelState.DOWNLOADED)
+        assertArrayEquals(whole, installed.readBytes())
+        assertTrue("bytes=10000-" in files.ranges)
+        // The first part is there: only its size is asked for.
+        assertEquals(listOf("bytes=150000-", "bytes=0-0", "bytes=0-0", "bytes=0-0", "bytes=10000-", null), files.ranges.take(6))
+    }
+
+    @Test
+    fun refusesPartsOfAnotherVersion() = runBlocking {
+        publishParts(listOf(split[0], split[1], ByteArray(split[2].size)))
+        registry.download("parakeet")
+        assertTrue("damaged" in registry.awaitState("parakeet", AudioModelState.ERROR).error!!)
+        publishParts(listOf(whole, split[0]).map { it + 1 })
+        registry.download("parakeet")
+        assertTrue("not those" in registry.status("parakeet").first { "parts" in it.error.orEmpty() }.error!!)
+        assertEquals(emptyList<String>(), leftovers())
+    }
 }

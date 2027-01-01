@@ -17,8 +17,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 
@@ -182,13 +184,8 @@ class AudioModelStorage(
     /** Whether [parts], one after another, are [file]; then they are in [copy]. */
     private suspend fun copyPicked(parts: List<PickedFile>, file: AudioModelFile, copy: File, onProgress: (Long) -> Unit): Boolean {
         copy.delete()
-        val streams = parts.asSequence().map { it.open() }.iterator()
-        val all = object : Enumeration<InputStream> {
-            override fun hasMoreElements() = streams.hasNext()
-            override fun nextElement() = streams.next()
-        }
         return try {
-            SequenceInputStream(all).use { copyVerified(it, file, copy, onProgress) }
+            concatenated(parts.map { it.open }).use { copyVerified(it, file, copy, onProgress) }
             true
         } catch (_: WrongContents) {
             false
@@ -250,19 +247,30 @@ class AudioModelStorage(
             if (!part.renameTo(File(staging, file.path))) throw IOException("Cannot save ${file.path}")
             return@coroutineScope
         }
-        val request = Request.Builder().url(url)
-        if (have > 0) request.header("Range", "bytes=$have-")
-        val call = client.newCall(request.build())
+        var call: Call? = null
         // Unblocks a read that is waiting for a stalled connection.
         val watcher = launch {
             try {
                 awaitCancellation()
             } finally {
-                call.cancel()
+                call?.cancel()
             }
         }
+
+        fun get(address: String, range: String?): Response {
+            val request = Request.Builder().url(address)
+            if (range != null) request.header("Range", "bytes=$range")
+            val next = client.newCall(request.build())
+            call = next
+            ensureActive()
+            return next.execute()
+        }
         try {
-            call.execute().use { response ->
+            get(url, "$have-".takeIf { have > 0 }).use { response ->
+                if (response.code == 404) {
+                    joined(url, file, have, ::get).use { copyVerified(it, file, part, onProgress) }
+                    return@use
+                }
                 if (!response.isSuccessful) throw IOException("The server answered ${response.code}")
                 val body = response.body ?: throw IOException("The server sent nothing")
                 // A server may ignore the range and send the whole file.
@@ -278,6 +286,59 @@ class AudioModelStorage(
         } finally {
             watcher.cancel()
         }
+    }
+
+    /**
+     * What follows the first [have] bytes of [file], published in parts:
+     * `url.part0`, `url.part1` and so on. All are looked up before the first
+     * is fetched, so that a missing one does not cost a long download.
+     */
+    private fun joined(url: String, file: AudioModelFile, have: Long, get: (String, String?) -> Response): InputStream {
+        val sizes = mutableListOf<Long>()
+        while (sizes.sum() < file.size) {
+            val size = get("$url$PART_SUFFIX${sizes.size}", "0-0").use { response ->
+                when {
+                    response.code == 404 && sizes.isEmpty() -> throw IOException("The server answered 404")
+                    response.code == 404 -> throw IOException("The server lacks ${file.path}$PART_SUFFIX${sizes.size}")
+                    !response.isSuccessful -> throw IOException("The server answered ${response.code}")
+                    response.code == 206 -> response.header("Content-Range")?.substringAfter('/')?.toLongOrNull()
+                    else -> response.body?.contentLength()
+                }
+            }
+            if (size == null || size <= 0) throw IOException("The server does not say how long the parts are")
+            sizes += size
+        }
+        if (sizes.sum() != file.size) throw IOException("The parts of ${file.path} on the server are not those the app needs")
+
+        var skip = have
+        val rest = sizes.mapIndexedNotNull { i, size ->
+            val from = skip.coerceAtMost(size)
+            skip -= from
+            if (from == size) null else i to from
+        }
+        return concatenated(
+            rest.map { (i, from) ->
+                {
+                    val response = get("$url$PART_SUFFIX$i", "$from-".takeIf { from > 0 })
+                    if (!response.isSuccessful || (from > 0 && response.code != 206)) {
+                        response.close()
+                        throw IOException("The server answered ${response.code}")
+                    }
+                    response.body?.byteStream() ?: throw IOException("The server sent nothing")
+                }
+            },
+        )
+    }
+
+    /** One after another, each opened when its turn comes. */
+    private fun concatenated(inputs: List<() -> InputStream>): InputStream {
+        val left = inputs.iterator()
+        return SequenceInputStream(
+            object : Enumeration<InputStream> {
+                override fun hasMoreElements() = left.hasNext()
+                override fun nextElement() = left.next()()
+            },
+        )
     }
 
     /** Adds [input] to what [part] holds. If the whole is not [file], [part] is deleted. */

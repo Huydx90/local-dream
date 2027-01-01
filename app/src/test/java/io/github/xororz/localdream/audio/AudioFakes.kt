@@ -64,8 +64,9 @@ internal class ModelServer : Dispatcher() {
         if (request.path == "/npu.tar.bz2") {
             return answer("npu.tar.bz2") ?: MockResponse().setBody(Buffer().write(ARCHIVE_BYTES))
         }
-        val name = CONTENTS.keys.first { request.path!!.endsWith("/$it") }
-        return answer(name) ?: MockResponse().setBody(Buffer().write(CONTENTS.getValue(name)))
+        val name = CONTENTS.keys.firstOrNull { request.path!!.endsWith("/$it") } ?: request.path!!.substringAfterLast('/')
+        answer(name)?.let { return it }
+        return CONTENTS[name]?.let { MockResponse().setBody(Buffer().write(it)) } ?: MockResponse().setResponseCode(404)
     }
 }
 

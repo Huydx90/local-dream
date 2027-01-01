@@ -12,6 +12,8 @@ Nhận dạng giọng nói (ASR, Parakeet TDT 0.6B v2), đọc văn bản (TTS, 
 
 Không có mạng thì bấm **Import files** trên card của model rồi chọn file có sẵn trong máy, chọn được nhiều file một lần. App nhận file theo kích thước và SHA-256, không theo tên, và chỉ nhận đúng phiên bản mà app đang dùng. File lớn bị chia phần (`model.bin.part0`, `model.bin.part1`...) thì chọn hết các phần, app tự ghép. Thiếu file nào app báo tên và giữ lại các file đúng, để lần sau chọn thêm hoặc tải nốt.
 
+Nút tải cũng nhận file chia phần: link không có `model.bin` thì app tìm `model.bin.part0`, `model.bin.part1`... cùng chỗ, tải lần lượt rồi ghép. Thiếu phần nào app báo ngay trước khi tải.
+
 | Cổng | Dùng cho |
 |---|---|
 | 8808 | Điều khiển (xem [API.md](API.md)) |
