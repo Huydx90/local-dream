@@ -65,7 +65,7 @@ object PatchScanner {
     }
 }
 
-private fun getDeviceSoc(): String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+internal fun getDeviceSoc(): String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
     Build.SOC_MODEL
 } else {
     "CPU"
@@ -164,6 +164,10 @@ data class Model(
             runOnCpu -> "sd15cpu"
             else -> "sd15npu"
         }
+
+    /** The files it is made of, as `owner/repository/resolve/...|name on disk`. */
+    val sources: List<String>
+        get() = packageFiles.ifEmpty { listOf(fileUri).filter { it.isNotEmpty() } }
 
     fun startDownload(context: Context) {
         // A multi-file package carries its sources in packageFiles instead.

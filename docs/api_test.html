@@ -5,79 +5,157 @@
 <meta name="viewport" content="width=device-width">
 <title>Local Dream</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1416);--ink:light-dark(#14161a,#e8eeee);--soft:light-dark(#566063,#9fb0b2);--line:light-dark(#cfd8d9,#2b393c);--field:light-dark(#fff,#142023);--teal:light-dark(#0b5d63,#5cc3c9);--on:light-dark(#fff,#0d1416);--stage:light-dark(#e4eeee,#132326);--bad:light-dark(#b3261e,#ff9d94)}
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#0e121a);--card:light-dark(#fff,#161b26);--ink:light-dark(#171c26,#eceff5);--soft:light-dark(#5b6475,#a0a9ba);--line:light-dark(#e3e7ef,#283040);--field:light-dark(#fff,#1b2130);--accent:light-dark(#1b64be,#6aabf1);--on:light-dark(#fff,#0e121a);--wash:light-dark(#e8f1fd,#1b2a42);--bad:light-dark(#b3261e,#ff9d94);--good:light-dark(#006c10,#5fd873);--image:light-dark(#257de0,#338ced);--tts:light-dark(#f47230,#e76624);--asr:light-dark(#00b894,#00a888);--shadow:light-dark(0 1px 2px #1a2b4a0d,0 0 #0000),light-dark(0 8px 24px #1a2b4a0f,0 0 #0000)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
-header{background:#0b5d63;color:#fff;padding:16px max(3vw,16px);display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
-h1{font:400 28px/1.1 Georgia,serif;margin:0 0 6px}
-#link{margin:0;font-size:14px}
-header form{display:flex;gap:8px;align-items:end;flex:0 1 420px}
-header label{flex:1}
-main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr)}
-#form{padding:20px max(3vw,16px);display:grid;gap:14px;align-content:start}
-#stage{background:var(--stage);padding:20px max(3vw,16px);display:grid;gap:14px;align-content:start}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+#side{background:var(--card);border-right:1px solid var(--line);padding:20px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:20px;overflow-y:auto}
+#brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;padding:0 8px;margin:0}
+#brand svg{width:32px;height:32px;flex:none}
+nav{display:grid;gap:4px}
+nav button{display:flex;align-items:center;gap:12px;border:0;background:none;color:var(--soft);text-align:left;width:100%;border-radius:10px;padding:10px 12px;font-weight:500}
+nav svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button:hover{background:var(--bg)}
+nav button[aria-selected=true]{background:var(--wash);color:var(--accent);font-weight:600}
+#page{padding:20px clamp(16px,2.5vw,32px) 48px;display:grid;gap:20px;align-content:start}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+h1{font-size:26px;line-height:1.2;margin:0;letter-spacing:-.01em}
+#link{margin:2px 0 0;font-size:14px;color:var(--soft)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+header form{display:flex;gap:8px;align-items:end}
+#form{display:grid;gap:14px;align-content:start}
+#create{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:20px;align-items:start}
+#stage{display:grid;gap:14px;align-content:start}
+.card,#form,#stage,.view section,.item{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:18px}
 label{display:grid;gap:4px;font-size:14px;color:var(--soft)}
-header label{color:#fff}
-input,select,textarea,button,.btn{font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:9px 11px;min-height:44px;width:100%}
+input,select,textarea,button,.btn{font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:10px;padding:9px 13px;min-height:44px;width:100%}
 textarea{resize:vertical}
-button,.btn{width:auto;cursor:pointer;text-decoration:none;display:inline-grid;place-items:center}
+button,.btn{width:auto;cursor:pointer;text-decoration:none;display:inline-grid;place-items:center;font-weight:500}
 button:disabled{opacity:.5;cursor:default}
-.main{background:var(--teal);border-color:var(--teal);color:var(--on);font-weight:600;flex:1}
-:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
-header :focus-visible{outline-color:#fff}
+.main{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}
+.go .main,.view>.acts .main{flex:1}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
 .hint{margin:0;font-size:14px;color:var(--soft)}
-.go{position:sticky;bottom:0;background:var(--bg);padding-block:10px}
+.go{position:sticky;bottom:0;background:var(--card);padding-block:10px}
 summary{cursor:pointer;padding-block:8px}
 details>*+*{margin-top:10px}
-#frame{display:grid;place-items:center;min-height:min(60vh,520px)}
-#out{max-width:100%;max-height:72vh;border-radius:4px}
+#frame{display:grid;place-items:center;min-height:min(60vh,520px);background:var(--bg);border-radius:12px;padding:12px}
+#out{max-width:100%;max-height:72vh;border-radius:8px}
 #msg{margin:0;overflow-wrap:anywhere}#msg.bad{color:var(--bad);font-weight:600}
-progress{width:100%;height:10px;accent-color:var(--teal)}
+progress{width:100%;height:8px;accent-color:var(--accent)}
 #shots{display:flex;gap:8px;overflow-x:auto}
 #shots button{flex:none;padding:0;width:76px;height:76px;overflow:hidden}
 #shots img{width:100%;height:100%;object-fit:cover}
 pre{margin:0;max-height:260px;overflow:auto;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
-nav{display:flex;gap:4px;overflow-x:auto;padding:8px max(3vw,16px) 0;border-bottom:1px solid var(--line)}
-nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;flex:none}
-nav button[aria-selected=true]{border-color:var(--teal);color:var(--teal);font-weight:600}
-.view{padding:20px max(3vw,16px);display:grid;gap:20px;max-width:980px}
-.view section{display:grid;gap:12px;padding-bottom:20px;border-bottom:1px solid var(--line)}
-h2{font:400 21px/1.2 Georgia,serif;margin:0}
+.view{display:grid;gap:20px}
+.view section{display:grid;gap:12px;align-content:start}
+#auto,#upscale,#logs,#audio{max-width:980px}
+h2{font-size:17px;line-height:1.3;font-weight:650;margin:0}
 .checks{display:flex;flex-wrap:wrap;gap:4px 20px}
 .checks label{display:flex;align-items:center;gap:8px;color:var(--ink);min-height:44px}
-.checks input,#ultra{width:20px;height:20px;min-height:0;accent-color:var(--teal)}
+.checks input,#ultra,#onlyHave{width:20px;height:20px;min-height:0;accent-color:var(--accent)}
 .inline{display:flex;align-items:center;gap:8px}
+.scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14px}
-th,td{text-align:left;padding:7px 8px 7px 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
-td:nth-child(1){white-space:nowrap;font-weight:600}td:nth-child(3){white-space:nowrap}
+th,td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+thead th{color:var(--soft);font-weight:500}
+#results td:nth-child(1){white-space:nowrap;font-weight:600}#results td:nth-child(3){white-space:nowrap}
 tbody th{padding-top:16px;color:var(--soft)}
-.pass{color:var(--teal)}.fail{color:var(--bad)}.skip,.run{color:var(--soft)}
+#recent td{white-space:nowrap;font-variant-numeric:tabular-nums}
+.pass{color:var(--good)}.fail{color:var(--bad)}.skip,.run{color:var(--soft)}
 video,audio{max-width:100%;width:100%}video{max-height:72vh}
 .bad{color:var(--bad)}
-#manageOn,#lists{display:grid;gap:20px}#manageOn p{margin:0}#manage a{color:var(--teal)}
-#onlyHave{width:20px;height:20px;min-height:0;accent-color:var(--teal)}
-.item{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding-block:10px;border-top:1px solid var(--line)}
-.item>div:first-child{flex:1 1 260px}.item p{margin:0}.item progress{margin-top:6px}
-@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}#frame{min-height:240px}}
+a{color:var(--accent)}
+/* Dashboard */
+#dashOn,#lists{display:grid;gap:20px}
+#top{display:grid;grid-template-columns:minmax(280px,1.1fr) 2fr;gap:20px}
+#hero{background:#1757ac;color:#fff;border-radius:16px;padding:22px;display:grid;gap:18px;align-content:space-between;position:relative;overflow:hidden}
+#hero::after{content:"";position:absolute;width:220px;height:220px;border-radius:50%;background:#ffffff14;right:-70px;top:-90px;pointer-events:none}
+#hero p{margin:0}#heroName{font-size:28px;font-weight:700;line-height:1.2}
+#hero dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0;font-size:14px}#hero dt{color:#d3e4fa}#hero dd{margin:0;font-weight:600}
+#tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.tile{display:grid;gap:4px;align-content:center}
+.tile p{margin:0}.tile .v{font-size:26px;font-weight:650;line-height:1.2}
+.meter{height:8px;border-radius:4px;background:light-dark(#cce3fd,#1d3a5e);overflow:hidden;margin-top:6px}.meter i{display:block;height:100%;border-radius:4px;background:var(--image)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pills button{border-radius:99px;padding:6px 16px}
+.pills [aria-pressed=true]{background:var(--wash);color:var(--accent);border-color:var(--accent);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--soft)}
+.legend span{display:flex;align-items:center;gap:6px}.legend i{width:12px;height:12px;border-radius:3px}
+.chart{position:relative;height:220px}
+.chart svg{display:block;width:100%;height:100%;overflow:visible}
+.chart .ref{paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.chart text{fill:var(--soft);font-size:12px;font-variant-numeric:tabular-nums}
+.chart .none{display:grid;place-items:center;height:100%;text-align:center;color:var(--soft);font-size:14px;margin:0;padding:0 16px}
+.chart.bars{height:auto;min-height:220px;display:grid;gap:12px;align-content:start}
+.hbar{display:grid;gap:4px;font-size:14px}.hbar>div{display:flex;align-items:center;gap:8px}.hbar i{height:16px;border-radius:0 4px 4px 0;background:var(--image);flex:none}
+#tip{position:fixed;z-index:9;pointer-events:none;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px #0003;padding:8px 12px;font-size:13px;max-width:260px}
+#tip p{margin:0}#tip b{font-size:15px}#tip i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+/* Models */
+.group{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:16px}
+.item{display:flex;flex-direction:column;gap:12px}
+.item>div:first-child{flex:1;display:grid;gap:8px;align-content:start}
+.item p,.item h3{margin:0}.item h3{font-size:17px;line-height:1.3}
+.item dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:14px}.item dt{color:var(--soft)}.item dd{margin:0;overflow-wrap:anywhere}
+.badges,.links{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.badge{font-size:12px;font-weight:600;border-radius:99px;padding:2px 10px;background:var(--bg);color:var(--soft)}
+.badge.on{background:var(--wash);color:var(--accent)}
+.links a{font-size:14px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;text-decoration:none;font-weight:500;min-height:32px}
+.links a:hover{background:var(--wash)}
+.item details{font-size:14px}.item summary{padding-block:4px;color:var(--soft)}.item li{overflow-wrap:anywhere}.item ul{margin:4px 0 0;padding-left:18px}
+#manageOn{display:grid;gap:16px}#manageOn p{margin:0}
+@media(max-width:1180px){#top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){body{display:block}#side{position:sticky;z-index:5;height:auto;flex-direction:row;align-items:center;padding:8px 12px;border-right:0;border-bottom:1px solid var(--line);overflow:visible;gap:8px}#brand span{display:none}#brand{padding:0;flex:none}header{flex-wrap:nowrap}header:has(form:not([hidden])){flex-wrap:wrap}nav{display:flex;overflow-x:auto;scrollbar-width:none}nav button{width:auto;white-space:nowrap;flex:none;padding:10px 12px;gap:8px}#create,.two{grid-template-columns:minmax(0,1fr)}#frame{min-height:240px}}
+@media(max-width:520px){#tiles{gap:12px}.tile{padding:14px}.tile .v{font-size:21px}header form{flex:1 1 100%}header form label{flex:1}}
 </style>
 </head>
 <body>
+<div id="side">
+  <p id="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#1757ac"/><path d="M20.500 21.500A8 8 0 1 1 14 8a6.500 6.500 0 0 0 6.500 13.500z" fill="#fff"/><path d="M22 8l1 2.500 2.500 1-2.500 1-1 2.500-1-2.500-2.500-1 2.500-1z" fill="#9dc8f7"/></svg><span>Local Dream</span></p>
+  <nav role="tablist" aria-label="Các phần">
+    <button role="tab" id="t-dash" aria-controls="dash" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z"/></svg>Tổng quan</button>
+    <button role="tab" id="t-manage" aria-controls="manage" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Model</button>
+    <button role="tab" id="t-create" aria-controls="create" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 16l5-5 4 4 3-3 6 6M15.500 8.500h.01"/></svg>Ảnh và video</button>
+    <button role="tab" id="t-upscale" aria-controls="upscale" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>Phóng to</button>
+    <button role="tab" id="t-audio" aria-controls="audio" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>Âm thanh</button>
+    <button role="tab" id="t-auto" aria-controls="auto" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5-5-5M12 19h8"/></svg>Kiểm tra API</button>
+    <button role="tab" id="t-logs" aria-controls="logs" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/></svg>Nhật ký</button>
+  </nav>
+</div>
+<div id="page">
 <header>
-  <div><h1>Local Dream</h1><p id="link" role="status">Chưa kết nối. Bật Device link ở màn hình chính của app rồi nhập IP điện thoại.</p></div>
-  <form id="conn"><label>IP điện thoại<input id="ip" placeholder="192.168.1.50" autocomplete="off" spellcheck="false" required></label><button id="connect">Kết nối</button></form>
+  <div><h1 id="title">Kiểm tra API</h1><p id="link" role="status">Chưa kết nối. Bật Device link ở màn hình chính của app rồi nhập IP điện thoại.</p></div>
+  <div class="tools"><form id="conn"><label>IP điện thoại<input id="ip" placeholder="192.168.1.50" autocomplete="off" spellcheck="false" required></label><button id="connect">Kết nối</button></form><button id="theme" type="button">Tối</button></div>
 </header>
-<nav role="tablist" aria-label="Phần kiểm tra">
-  <button role="tab" id="t-auto" aria-controls="auto" aria-selected="true">Kiểm tra tất cả</button>
-  <button role="tab" id="t-manage" aria-controls="manage" aria-selected="false">Model</button>
-  <button role="tab" id="t-create" aria-controls="create" aria-selected="false">Ảnh và video</button>
-  <button role="tab" id="t-upscale" aria-controls="upscale" aria-selected="false">Phóng to</button>
-  <button role="tab" id="t-audio" aria-controls="audio" aria-selected="false">Âm thanh</button>
-  <button role="tab" id="t-logs" aria-controls="logs" aria-selected="false">Nhật ký</button>
-</nav>
+<div class="view" id="dash" role="tabpanel" aria-labelledby="t-dash" hidden>
+  <p id="dashOff" class="card">Bảng tổng quan chỉ mở được từ chính điện thoại. Hãy bật Device link rồi mở <a class="phoneLink">địa chỉ hiện trong app</a>.</p>
+  <div id="dashOn" hidden>
+    <p id="dashMsg" class="bad" role="status" hidden></p>
+    <div id="top">
+      <div id="hero"><div><p>Điện thoại đang phục vụ</p><p id="heroName">…</p></div><dl id="heroFacts"></dl></div>
+      <div id="tiles"></div>
+    </div>
+    <div class="two">
+      <section class="card"><div><h2>RAM còn trống</h2><p class="hint">1 giờ gần nhất, đo mỗi 10 giây khi Device link bật</p></div><div class="chart" id="c-ram"></div></section>
+      <section class="card"><div><h2>Nhiệt độ pin</h2><p class="hint">1 giờ gần nhất. Máy nóng thì chạy chậm lại</p></div><div class="chart" id="c-heat"></div></section>
+    </div>
+    <div class="pills" role="group" aria-label="Khoảng thời gian" id="range"></div>
+    <div class="two">
+      <section class="card"><h2>Số lượt chạy</h2><div class="legend"><span><i style="background:var(--image)"></i>Tạo ảnh, video</span><span><i style="background:var(--tts)"></i>Đọc</span><span><i style="background:var(--asr)"></i>Nghe</span></div><div class="chart" id="c-runs"></div></section>
+      <section class="card"><div><h2>Tốc độ tạo ảnh</h2><p class="hint">Giây cho mỗi bước, càng thấp càng nhanh</p></div><div class="chart bars" id="c-image"></div></section>
+      <section class="card"><div><h2>Tốc độ đọc</h2><p class="hint">Số giây âm thanh tạo được trong 1 giây, càng cao càng nhanh</p></div><div class="chart" id="c-tts"></div></section>
+      <section class="card"><div><h2>Tốc độ nghe</h2><p class="hint">Số giây âm thanh nhận dạng được trong 1 giây, càng cao càng nhanh</p></div><div class="chart" id="c-asr"></div></section>
+    </div>
+    <section class="card"><h2>Các lượt gần đây</h2><div class="scroll"><table id="recent"><thead><tr><th>Lúc</th><th>Việc</th><th>Model</th><th>Khối lượng</th><th>Thời gian</th><th>Tốc độ</th></tr></thead><tbody></tbody></table></div>
+      <p class="hint">App tự ghi các lượt đọc, nghe và ảnh tạo trong app hoặc trên trang này. Ảnh do ứng dụng khác gọi thẳng cổng 8081 chưa được tính. Chỉ lưu số đo, không lưu nội dung; giữ 1.000 lượt gần nhất.</p></section>
+  </div>
+</div>
+
 <div class="view" id="auto" role="tabpanel" aria-labelledby="t-auto">
+<section>
   <p class="hint">Bấm một lần, trang tự kết nối, nạp model, thử mọi API rồi đo tốc độ khi chạy riêng và khi tạo ảnh, nghe, đọc cùng lúc. Nút “Chỉ đo tốc độ” bỏ qua phần thử API. Xong thì model ảnh được dừng. Trang không tự tải model nào. Giữ app mở và màn hình sáng trong lúc chạy.</p>
   <div class="checks">
     <label><input type="checkbox" id="g-control" checked>Điều khiển (8808)</label>
@@ -89,9 +167,10 @@ video,audio{max-width:100%;width:100%}video{max-height:72vh}
   <div class="acts"><button class="main" id="runAll">Chạy tất cả</button><button id="runSpeed">Chỉ đo tốc độ</button><button id="stopAll" hidden>Dừng</button><button id="report" hidden>Sao chép báo cáo</button></div>
   <p id="summary" role="status"></p>
   <table id="results" hidden><thead><tr><th>Kết quả</th><th>Mục</th><th>Thời gian</th><th>Chi tiết</th></tr></thead><tbody></tbody></table>
+</section>
 </div>
 <div class="view" id="manage" role="tabpanel" aria-labelledby="t-manage" hidden>
-  <p id="manageOff">Phần quản lý model chỉ mở được từ chính điện thoại. Hãy bật Device link rồi mở <a id="manageLink">địa chỉ hiện trong app</a>.</p>
+  <p id="manageOff" class="card">Phần quản lý model chỉ mở được từ chính điện thoại. Hãy bật Device link rồi mở <a class="phoneLink">địa chỉ hiện trong app</a>.</p>
   <div id="manageOn" hidden>
     <div class="acts"><label class="inline"><input type="checkbox" id="onlyHave">Chỉ hiện model đã tải</label><button id="manageRefresh">Làm mới</button></div>
     <p class="hint" id="space"></p>
@@ -144,6 +223,7 @@ video,audio{max-width:100%;width:100%}video{max-height:72vh}
 </section>
 </main>
 <div class="view" id="upscale" role="tabpanel" aria-labelledby="t-upscale" hidden>
+<section>
   <p class="hint">Phóng to ảnh 4 lần. Bản app hiện tại chưa cho trình duyệt gọi API này (cổng 8081 chặn header <code>X-…</code> qua CORS). Nếu bị chặn, tải file pixel rồi chạy lệnh curl bên dưới.</p>
   <label>Bộ phóng to<select id="upscaler" disabled><option value="">Kết nối để xem</option></select></label>
   <label>Ảnh cần phóng to<input id="upFile" type="file" accept="image/*"></label>
@@ -151,6 +231,7 @@ video,audio{max-width:100%;width:100%}video{max-height:72vh}
   <p id="upMsg" role="status"></p>
   <pre id="upCurl" hidden></pre>
   <img id="upOut" alt="Ảnh đã phóng to" style="max-width:100%" hidden>
+</section>
 </div>
 <div class="view" id="audio" role="tabpanel" aria-labelledby="t-audio" hidden>
   <section><h2>Model</h2><div id="audioModels"><p class="hint">Kết nối để xem model âm thanh.</p></div><button id="audioRefresh" style="justify-self:start">Làm mới</button><p id="audioMsg" role="status"></p></section>
@@ -169,7 +250,9 @@ video,audio{max-width:100%;width:100%}video{max-height:72vh}
   </section>
   <section><h2>Chạy song song</h2><p class="hint">Đọc một đoạn dài và nhận dạng một đoạn ngắn cùng lúc.</p><button id="both" style="justify-self:start">Chạy song song</button><p id="bothMsg" role="status"></p></section>
 </div>
-<div class="view" id="logs" role="tabpanel" aria-labelledby="t-logs" hidden><button id="clearLog" style="justify-self:start">Xóa nhật ký</button><pre id="log" style="max-height:70vh"></pre></div>
+<div class="view" id="logs" role="tabpanel" aria-labelledby="t-logs" hidden><section><button id="clearLog" style="justify-self:start">Xóa nhật ký</button><pre id="log" style="max-height:70vh"></pre></section></div>
+</div>
+<div id="tip" role="tooltip" hidden></div>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -185,12 +268,20 @@ $("ar").append(...["1:1", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9"].map(s => n
 const served = location.protocol === "http:" && location.port === "8808";
 $("ip").value = served ? location.hostname : localStorage.getItem("ld-ip") || "";
 $("conn").hidden = served;
+const dark = on => { document.documentElement.style.colorScheme = on ? "dark" : "light"; $("theme").textContent = on ? "Sáng" : "Tối"; $("theme").setAttribute("aria-label", on ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"); };
+let darkOn = localStorage.getItem("ld-dark") ? localStorage.getItem("ld-dark") === "1" : matchMedia("(prefers-color-scheme:dark)").matches;
+dark(darkOn);
+$("theme").onclick = () => { darkOn = !darkOn; localStorage.setItem("ld-dark", darkOn ? "1" : "0"); dark(darkOn); };
 for (const tab of document.querySelectorAll("[role=tab]")) tab.onclick = () => {
   for (const other of document.querySelectorAll("[role=tab]")) {
     other.setAttribute("aria-selected", other === tab);
     $(other.getAttribute("aria-controls")).hidden = other !== tab;
   }
+  $("title").textContent = tab.textContent;
+  scrollTo(0, 0);
+  tip(null);
   if (tab.id === "t-manage") openManage();
+  if (tab.id === "t-dash") openDash();
 };
 
 // The clipboard of the page is open to https only, which the phone is not.
@@ -250,6 +341,7 @@ async function openHost() {
     catalog = await control("/models");
     models = catalog.models;
     localStorage.setItem("ld-ip", host);
+    for (const a of document.querySelectorAll(".phoneLink")) a.href = `http://${host}:8808/`;
     $("link").textContent = `Đã kết nối ${info.device}, phiên bản ${info.version}, ${models.length} model`;
     listCatalog();
     const status = await control("/status");
@@ -320,7 +412,279 @@ function pick() {
 }
 $("model").onchange = pick;
 
-// Model management. Open only to the page that the phone serves itself.
+// ---- Dashboard ----
+const NS = "http://www.w3.org/2000/svg";
+const KIND = { image: "Tạo ảnh", tts: "Đọc", asr: "Nghe" };
+const RANGES = [["1 giờ", 3600e3], ["24 giờ", 86400e3], ["7 ngày", 7 * 86400e3], ["Tất cả", Infinity]];
+let stats = null, range = 86400e3, dashTimer = 0;
+const num = (n, digits = 1) => n.toLocaleString("vi-VN", { maximumFractionDigits: digits });
+const clock = t => new Date(t).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+const day = t => new Date(t).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+const when = t => `${day(t)} ${clock(t)}`;
+const put = (tag, words, cls) => { const e = document.createElement(tag); if (words !== undefined) e.textContent = words; if (cls) e.className = cls; return e; };
+// A usual step; the whole time over the steps only where that is not known.
+const stepTime = r => (r.step_ms || r.ms / r.amount) / 1000;
+const pace = r => r.type === "image" ? `${num(stepTime(r), 2)} giây/bước` : `${num(r.amount * 1000 / r.ms, 2)}× lời nói`;
+function modelName(id) {
+  const m = [...store?.image || [], ...store?.audio || []].find(x => x.id === id.replace(" (NPU)", ""));
+  return !m ? id : id.endsWith(" (NPU)") ? `${m.name}, NPU` : titled(m);
+}
+function svg(tag, attributes) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attributes)) e.setAttribute(k, v);
+  return e;
+}
+function tip(lines, x, y) {
+  const box = $("tip");
+  box.hidden = !lines;
+  if (!lines) return;
+  box.replaceChildren(...lines.map(([value, label, color]) => {
+    const p = put("p"), key = put("i");
+    if (color) { key.style.background = color; p.append(key); }
+    p.append(put("b", value), ` ${label || ""}`);
+    return p;
+  }));
+  const { width, height } = box.getBoundingClientRect();
+  box.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, x + 14))}px`;
+  box.style.top = `${y - height - 12 < 8 ? y + 16 : y - height - 12}px`;
+}
+function ticks(from, to) {
+  const rough = (to - from || 1) / 4, unit = 10 ** Math.floor(Math.log10(rough)), step = [1, 2, 2.5, 5, 10].map(n => n * unit).find(n => n >= rough);
+  const list = [];
+  for (let v = Math.floor(from / step) * step; list.length < 2 || list.at(-1) < to - step * 1e-6; v += step) list.push(+v.toFixed(6));
+  return list;
+}
+// Frame, grid and the pointer and keyboard layer that every plot shares.
+function plot(id, { label, empty, marks, low = 0, high, unit, lines, draw, ends, band }) {
+  const box = $(id);
+  if (!marks.length) return box.replaceChildren(put("p", empty, "none"));
+  const w = box.clientWidth, h = 220, left = 44, right = 14, top = 10, bottom = 26;
+  if (!w) return;
+  const scale = ticks(low, high), y = v => h - bottom - (v - scale[0]) / (scale.at(-1) - scale[0]) * (h - top - bottom);
+  const wide = w - left - right, x = band ? i => left + (i + .5) * wide / marks.length : i => left + (marks.length < 2 ? wide / 2 : (marks[i].x - marks[0].x) / (marks.at(-1).x - marks[0].x || 1) * wide);
+  const s = svg("svg", { viewBox: `0 0 ${w} ${h}`, role: "img", tabindex: 0, "aria-label": label });
+  for (const v of scale) {
+    s.append(svg("line", { x1: left, x2: w - right, y1: y(v), y2: y(v), stroke: "var(--line)" }));
+    const t = svg("text", { x: left - 8, y: y(v) + 4, "text-anchor": "end" }); t.textContent = num(v, 2) + (unit || ""); s.append(t);
+  }
+  for (const [at, words, anchor] of ends(x)) { const t = svg("text", { x: at, y: h - 6, "text-anchor": anchor }); t.textContent = words; s.append(t); }
+  const cross = svg("line", { y1: top, y2: h - bottom, stroke: "var(--soft)", visibility: "hidden" });
+  s.append(cross);
+  draw(s, x, y, band && wide / marks.length);
+  let at = -1;
+  const go = i => {
+    at = i;
+    cross.setAttribute("visibility", i < 0 ? "hidden" : "visible");
+    if (i < 0) return tip(null);
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i));
+    const frame = s.getBoundingClientRect();
+    tip(lines(marks[i]), frame.left + x(i), frame.top + 40);
+  };
+  s.onpointermove = s.onpointerdown = e => {
+    const px = e.clientX - s.getBoundingClientRect().left;
+    let best = 0;
+    for (let i = 1; i < marks.length; i++) if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i;
+    go(best);
+  };
+  s.onpointerleave = s.onblur = () => go(-1);
+  s.onfocus = () => { if (s.matches(":focus-visible")) go(marks.length - 1); };
+  s.onkeydown = e => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (by) { e.preventDefault(); go(Math.max(0, Math.min(marks.length - 1, at + by))); }
+  };
+  const focused = box.contains(document.activeElement);
+  box.replaceChildren(s);
+  if (focused) s.focus({ preventScroll: true });
+}
+function line(id, { points, color, name, ref, ...rest }) {
+  plot(id, {
+    marks: points, ends: () => [], ...rest,
+    draw(s, x, y) {
+      const path = points.map((p, i) => `${i && !p.gap ? "L" : "M"}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join("");
+      if (!points.some(p => p.gap) && points.length > 1) s.append(svg("path", { d: `${path}L${x(points.length - 1)},${y(rest.low || 0)}L${x(0)},${y(rest.low || 0)}Z`, fill: color, opacity: .1 }));
+      if (ref) {
+        s.append(svg("line", { x1: 44, x2: s.viewBox.baseVal.width - 14, y1: y(ref[0]), y2: y(ref[0]), stroke: "var(--soft)", "stroke-width": 1.5, "stroke-dasharray": "6 4" }));
+      }
+      s.append(svg("path", { d: path, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      s.append(svg("circle", { cx: x(points.length - 1), cy: y(points.at(-1).y), r: 4, fill: color, stroke: "var(--card)", "stroke-width": 2 }));
+      if (ref) {
+        const t = svg("text", { x: 50, y: y(ref[0]) - 6, class: "ref" }); t.textContent = ref[1]; s.append(t);
+      }
+    },
+  });
+}
+function drawSpeed(id, runs, color, ref) {
+  const points = runs.filter(r => r.amount > 0).slice(-60).map((r, i) => ({ x: i, y: r.amount * 1000 / r.ms, run: r }));
+  line(id, {
+    points, color, ref, unit: "×", high: Math.max(ref ? 1.2 : 0, ...points.map(p => p.y)),
+    label: `${KIND[id === "c-tts" ? "tts" : "asr"]}: tốc độ của ${points.length} lượt gần nhất`, empty: "Chưa có lượt nào trong khoảng này.",
+    ends: x => points.length < 2 ? [[x(0), when(points[0].run.at), "middle"]] : [[44, when(points[0].run.at), "start"], [x(points.length - 1), when(points.at(-1).run.at), "end"]],
+    lines: p => [[`${num(p.y, 2)}×`, "tốc độ nói", color], [`${num(p.run.amount)} giây`, `âm thanh trong ${num(p.run.ms / 1000, 2)} giây`], [when(p.run.at), modelName(p.run.model)]],
+  });
+}
+function drawRuns(runs) {
+  const now = stats.now, span = range === Infinity ? Math.max(86400e3, now - (runs[0]?.at ?? now)) : range;
+  const size = span <= 3600e3 ? 300e3 : span <= 86400e3 ? 3600e3 : 86400e3 * Math.ceil(span / 86400e3 / 30);
+  const count = Math.round(span / size + .49), groups = Array.from({ length: count }, (_, i) => ({ from: now - (count - i) * size, image: 0, tts: 0, asr: 0 }));
+  for (const r of runs) { const i = Math.min(count - 1, Math.floor((r.at - groups[0].from) / size)); if (groups[i]) groups[i][r.type]++; }
+  const name = size < 86400e3 ? clock : day;
+  plot("c-runs", {
+    marks: runs.length ? groups : [], band: true, label: `${runs.length} lượt chạy`, empty: "Chưa có lượt nào trong khoảng này.",
+    high: Math.max(4, ...groups.map(g => g.image + g.tts + g.asr)),
+    ends: x => [[44, name(groups[0].from), "start"], [x(count - 1), "bây giờ", "end"]],
+    lines: g => [["image", "--image"], ["tts", "--tts"], ["asr", "--asr"]].map(([k, c]) => [num(g[k]), KIND[k], `var(${c})`]).concat([[name(g.from), size < 86400e3 ? `đến ${name(g.from + size)}` : ""]]),
+    draw(s, x, y, slot) {
+      const width = Math.max(2, Math.min(24, slot - 2));
+      groups.forEach((g, i) => {
+        let base = 0;
+        const parts = ["image", "tts", "asr"].filter(k => g[k]);
+        parts.forEach((k, n) => {
+          const last = n === parts.length - 1, low = y(base), high = y(base += g[k]), t = Math.min(high + (last ? 0 : 2), low - 1), r = last ? Math.min(4, width / 2, low - t) : 0, l = x(i) - width / 2;
+          s.append(svg("path", { d: `M${l},${low}V${t + r}q0,${-r} ${r},${-r}h${width - 2 * r}q${r},0 ${r},${r}V${low}Z`, fill: `var(--${k})` }));
+        });
+      });
+    },
+  });
+}
+function drawImages(runs) {
+  const by = Map.groupBy ? Map.groupBy(runs.filter(r => r.amount > 0), r => r.model) : runs.filter(r => r.amount > 0).reduce((m, r) => m.set(r.model, [...m.get(r.model) || [], r]), new Map());
+  const list = [...by].map(([id, all]) => ({ id, all, mid: all.map(stepTime).sort((a, b) => a - b)[all.length >> 1] })).sort((a, b) => b.all.length - a.all.length).slice(0, 6), most = Math.max(...list.map(m => m.mid));
+  $("c-image").replaceChildren(...list.length ? list.map(m => {
+    const row = put("div", undefined, "hbar"), bar = put("i"), track = put("div");
+    bar.style.width = `calc((100% - 72px) * ${m.mid / most})`;
+    track.append(bar, put("b", `${num(m.mid, 2)} s`));
+    row.append(put("span", modelName(m.id)), track);
+    row.tabIndex = 0;
+    const show = () => { const b = bar.getBoundingClientRect(); tip([[`${num(m.mid, 2)} giây/bước`, "(trung vị)", "var(--image)"], [num(m.all.length), "lượt"], [`${num(Math.min(...m.all.map(stepTime)), 2)} – ${num(Math.max(...m.all.map(stepTime)), 2)}`, "nhanh nhất – chậm nhất"]], b.right, b.top); };
+    row.onpointermove = row.onfocus = show; row.onpointerleave = row.onblur = () => tip(null);
+    return row;
+  }) : [put("p", "Chưa có ảnh nào trong khoảng này. Tạo một ảnh ở tab Ảnh và video để có số đo.", "none")]);
+}
+function showDash() {
+  const last = stats.samples.at(-1), free = last?.free;
+  $("heroName").textContent = stats.device;
+  const serving = store.serving && modelName(store.serving), loaded = store.audio.filter(a => a.loaded).map(a => a.name);
+  $("heroFacts").replaceChildren(...[["Chip", stats.chip], ["Android", stats.android], ["App", stats.app], ["Model ảnh", serving || "không chạy"], ["Âm thanh", loaded.join(", ") || "chưa nạp"]].flatMap(([k, v]) => [put("dt", k), put("dd", v)]));
+  const tile = (name, value, note, part) => {
+    const box = put("div", undefined, "card tile");
+    box.append(put("p", name, "hint"), put("p", value, "v"), put("p", note, "hint"));
+    if (part !== undefined) { const m = put("div", undefined, "meter"), i = put("i"); i.style.width = `${Math.round(part * 100)}%`; m.append(i); box.append(m); }
+    return box;
+  };
+  const have = [...store.image, ...store.upscaler, ...store.audio].filter(m => m.downloaded).length;
+  $("tiles").replaceChildren(
+    tile("RAM đang dùng", free ? gb(stats.memory - free) : "…", `trên tổng ${gb(stats.memory)}`, free ? 1 - free / stats.memory : 0),
+    tile("Nhiệt độ pin", last?.temperature ? `${num(last.temperature)} °C` : "…", last?.battery != null ? `Pin còn ${last.battery}%` : ""),
+    tile("Bộ nhớ còn trống", gb(stats.free_bytes), `${have} model đã tải`),
+    tile("Lượt chạy hôm nay", num(stats.runs.filter(r => new Date(r.at).toDateString() === new Date().toDateString()).length), `${num(stats.runs.length)} lượt đã ghi`),
+  );
+  // A break in the line where host mode was off.
+  const samples = stats.samples.filter(s => s.at > stats.now - 3600e3), track = (read, more) => { const list = samples.filter(s => read(s) != null); return list.map((s, i) => ({ x: s.at, y: read(s), at: s.at, gap: i > 0 && s.at - list[i - 1].at > 60e3, ...more })); };
+  const span = points => () => points.length < 2 ? [] : [[44, clock(points[0].at), "start"], [$("c-ram").clientWidth - 14, clock(points.at(-1).at), "end"]];
+  const ram = track(s => s.free / 1e9), heat = track(s => s.temperature);
+  line("c-ram", { points: ram, color: "var(--image)", high: stats.memory / 1e9, unit: " GB", label: "RAM còn trống trong 1 giờ gần nhất", empty: "Đang đo…", ends: span(ram), lines: p => [[`${num(p.y)} GB`, "còn trống", "var(--image)"], [clock(p.at), ""]] });
+  const temps = heat.map(p => p.y), low = Math.floor(Math.min(25, ...temps) / 5) * 5;
+  line("c-heat", { points: heat, color: "var(--image)", low, high: Math.max(45, ...temps), unit: "°", label: "Nhiệt độ pin trong 1 giờ gần nhất", empty: "Máy không cho biết nhiệt độ pin.", ends: span(heat), lines: p => [[`${num(p.y)} °C`, "", "var(--image)"], [clock(p.at), ""]] });
+  const runs = stats.runs.filter(r => r.at > stats.now - range);
+  drawRuns(runs);
+  drawImages(runs.filter(r => r.type === "image"));
+  drawSpeed("c-tts", runs.filter(r => r.type === "tts"), "var(--tts)", [1, "Bằng tốc độ nói"]);
+  drawSpeed("c-asr", runs.filter(r => r.type === "asr"), "var(--asr)");
+  $("recent").tBodies[0].replaceChildren(...runs.slice(-15).reverse().map(r => {
+    const tr = put("tr");
+    for (const words of [when(r.at), KIND[r.type], modelName(r.model), r.type === "image" ? `${num(r.amount, 0)} bước` : `${num(r.amount)} giây âm thanh`, `${num(r.ms / 1000, 2)} giây`, r.amount > 0 ? pace(r) : ""]) tr.append(put("td", words));
+    return tr;
+  }));
+  if (!runs.length) { const td = put("td", "Chưa có lượt nào trong khoảng này."); td.colSpan = 6; const tr = put("tr"); tr.append(td); $("recent").tBodies[0].append(tr); }
+}
+const gb = bytes => `${num(bytes / 1e9)} GB`;
+async function openDash() {
+  clearTimeout(dashTimer);
+  $("dashOff").hidden = served; $("dashOn").hidden = !served;
+  if (!served) return;
+  try {
+    const now = await manage("stats");
+    store = store ? { ...store, ...await manage("status") } : await manage("models");
+    stats = now;
+    showDash();
+    $("dashMsg").hidden = true;
+  } catch (error) { $("dashMsg").hidden = false; $("dashMsg").textContent = error.message; }
+  const again = () => { dashTimer = setTimeout(() => { if ($("dash").hidden) return; if (document.hidden) again(); else openDash(); }, 10000); };
+  clearTimeout(dashTimer); again();
+}
+$("range").append(...RANGES.map(([name, ms]) => {
+  const b = put("button", name);
+  b.setAttribute("aria-pressed", ms === range);
+  b.onclick = () => { range = ms; for (const o of $("range").children) o.setAttribute("aria-pressed", o === b); if (stats) showDash(); };
+  return b;
+}));
+let drawnAt = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== drawnAt && stats && !$("dash").hidden) { drawnAt = innerWidth; showDash(); } });
+// Tells the phone how an image went, for the charts.
+function recordRun(ms, times) {
+  if (!served || !loadedModel || !times.length) return;
+  const gaps = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b);
+  manage("run", { kind: "image", id: loadedModel, ms: Math.max(1, Math.round(ms)), steps: times.length, step_ms: Math.min(Math.round(ms), Math.round(gaps[gaps.length >> 1] || 0)) }).catch(() => {});
+}
+// What the app does not know about the models: who made them and where to read more.
+const HF = "https://huggingface.co/", GH = "https://github.com/";
+const SD15 = ["Stable Diffusion 1.5", "CreativeML OpenRAIL-M"], SDXL = "Stable Diffusion XL";
+const ABOUT = {
+  anythingv5: { about: "Model vẽ phong cách anime, nét sạch, hợp với prompt dạng tag.", base: SD15[0], license: SD15[1], links: [["Hugging Face", HF + "genai-archive/anything-v5"], ["Civitai", "https://civitai.com/models/9409"]] },
+  qteamix: { about: "Model vẽ nhân vật chibi.", base: SD15[0], links: [["Stable Diffusion", GH + "CompVis/stable-diffusion"]] },
+  cuteyukimix: { about: "Model anime phong cách dễ thương, màu sắc tươi.", base: SD15[0], links: [["Stable Diffusion", GH + "CompVis/stable-diffusion"]] },
+  absolutereality: { about: "Model thiên về ảnh giống chụp thật, hợp chân dung và cảnh vật.", by: "Lykon", base: SD15[0], license: SD15[1], links: [["Hugging Face", HF + "Lykon/AbsoluteReality"], ["Civitai", "https://civitai.com/models/81458"]] },
+  chilloutmix: { about: "Model ảnh giống chụp thật, mạnh về chân dung.", base: SD15[0], license: SD15[1], links: [["Hugging Face", HF + "swl-models/chilloutmix"], ["Civitai", "https://civitai.com/models/6424"]] },
+  illustrious_v16: { about: "WAI Illustrious: model anime độ phân giải cao, phát triển từ Illustrious XL, hiểu tốt tag và tên nhân vật.", base: SDXL, links: [["Illustrious XL (model nền)", HF + "OnomaAIResearch/Illustrious-XL-v1.0"]] },
+  cyber_realistic_v10: { about: "Model ảnh giống chụp thật độ phân giải cao.", by: "Cyberdelia", base: SDXL, license: "CreativeML OpenRAIL-M", links: [["Hugging Face", HF + "cyberdelia/CyberRealisticXL"]] },
+  z_image_turbo: { about: "Model tạo ảnh 6 tỉ tham số, bản rút gọn chạy 8 bước. Ảnh chân thực, viết được chữ trong ảnh.", by: "Tongyi-MAI (Alibaba)", base: "DiT 6B", license: "Apache 2.0", links: [["GitHub", GH + "Tongyi-MAI/Z-Image"], ["Hugging Face", HF + "Tongyi-MAI/Z-Image-Turbo"]] },
+  flux2_klein_4b: { about: "Bản nhỏ của FLUX.2, tạo ảnh và sửa ảnh theo nhiều ảnh tham chiếu chỉ với 4 bước.", by: "Black Forest Labs", base: "DiT 4B", license: "Apache 2.0", links: [["GitHub", GH + "black-forest-labs/flux2"], ["Hugging Face", HF + "black-forest-labs/FLUX.2-klein-4B"]] },
+  flux2_klein_9b: { about: "Bản 9 tỉ tham số của FLUX.2 Klein: bám prompt tốt hơn bản 4B, nặng và chậm hơn.", by: "Black Forest Labs", base: "DiT 9B", license: "FLUX Non-Commercial (không dùng thương mại)", links: [["GitHub", GH + "black-forest-labs/flux2"], ["Hugging Face", HF + "black-forest-labs/FLUX.2-klein-9B"]] },
+  flux3_image_klein: { about: "Tạo và sửa ảnh, nhận tới 10 ảnh tham chiếu. Cho kết quả tốt nhất với prompt dài, tả đầy đủ khung cảnh.", by: "Black Forest Labs", base: "DiT 5.6B", license: "FLUX Kommunity License", links: [["GitHub", GH + "black-forest-labs/flux-3-image-klein"], ["Hugging Face", HF + "black-forest-labs/flux-3-image-klein"]] },
+  qwen_image_2_1: { about: "Model hợp nhất tạo ảnh và sửa ảnh, phần vẽ 7 tỉ tham số.", by: "Qwen (Alibaba)", base: "DiT 7B", license: "Qwen Research", links: [["GitHub", GH + "QwenLM/Qwen-Image-2.1"], ["Hugging Face", HF + "Qwen/Qwen-Image-2.1"]] },
+  qwen_image_2_1_turbo: { about: "Bản chạy ít bước của Qwen Image 2.1, nhanh hơn nhiều.", by: "Qwen (Alibaba)", base: "DiT 7B", license: "Qwen Research", links: [["GitHub", GH + "QwenLM/Qwen-Image-2.1"], ["Hugging Face", HF + "Qwen/Qwen-Image-2.1-Turbo"]] },
+  krea_2_turbo: { about: "Model tạo ảnh 12 tỉ tham số, bản turbo 8 bước.", by: "Krea", base: "DiT 12B", license: "Krea 2 Community License", links: [["Hugging Face", HF + "krea/Krea-2-Turbo"]] },
+  anima_turbo_v1_2: { about: "Model 2 tỉ tham số chuyên anime và minh họa, không hợp ảnh chân thực. Bản turbo chạy 8 đến 12 bước.", by: "CircleStone Labs và Comfy Org", base: "DiT 2B (NVIDIA Cosmos Predict2)", license: "CircleStone Labs Non-Commercial (không dùng thương mại)", links: [["Hugging Face", HF + "circlestone-labs/Anima"]] },
+  video_fastwan: { about: "Tạo video từ chữ. FastVideo rút gọn Wan2.2 để chạy chỉ 3 bước.", by: "FastVideo, từ Wan2.2 của Wan-AI (Alibaba)", base: "DiT video 5B", license: "Apache 2.0", links: [["GitHub", GH + "hao-ai-lab/FastVideo"], ["Hugging Face", HF + "FastVideo/FastWan2.2-TI2V-5B-FullAttn-Diffusers"], ["Wan2.2", GH + "Wan-Video/Wan2.2"]] },
+  video_fasth3: { about: "Tạo video có âm thanh từ chữ. Bản MiniMax H3 rút gọn còn 4 bước, rất nặng.", by: "FastVideo, từ MiniMax H3", base: "MiniMax H3", license: "MiniMax H3 Community License", links: [["GitHub", GH + "MiniMax-AI/MiniMax-H3"], ["Hugging Face", HF + "MiniMaxAI/MiniMax-H3"]] },
+  upscaler_anime: { about: "Phóng to 4 lần, tối ưu cho tranh và anime.", by: "Xintao Wang và cộng sự", base: "Real-ESRGAN x4plus anime 6B", links: [["GitHub", GH + "xinntao/Real-ESRGAN"]] },
+  upscaler_realistic: { about: "Phóng to 4 lần cho ảnh chụp, khử nhiễu và vết nén JPEG.", by: "Kim2091", base: "UltraSharpV2 Lite (RealPLKSR)", license: "CC BY-NC-SA 4.0 (không dùng thương mại)", links: [["Hugging Face", HF + "Kim2091/UltraSharpV2"]] },
+  parakeet: { about: "Nhận dạng tiếng Anh, tự thêm dấu câu và viết hoa. 600 triệu tham số.", base: "FastConformer TDT", links: [["GitHub", GH + "NVIDIA/NeMo"], ["Hugging Face", HF + "nvidia/parakeet-tdt-0.6b-v2"], ["sherpa-onnx", GH + "k2-fsa/sherpa-onnx"]] },
+  kokoro: { about: "Đọc tiếng Anh với 28 giọng Mỹ và Anh. Chỉ 82 triệu tham số nhưng giọng tự nhiên.", base: "StyleTTS 2", links: [["GitHub", GH + "hexgrad/kokoro"], ["Hugging Face", HF + "hexgrad/Kokoro-82M"], ["sherpa-onnx", GH + "k2-fsa/sherpa-onnx"]] },
+};
+const DMD2 = ["DMD2", GH + "tianweiy/DMD2"];
+function aboutOf(m) {
+  if (m.custom) return { about: "Model bạn tự thêm vào app.", links: [] };
+  const known = ABOUT[m.id] || ABOUT[m.id.replace(/(cpu|_dmd2|_gptaq)$/, "")] || { links: [] };
+  if (!m.id.endsWith("_dmd2")) return known;
+  return { ...known, about: `${known.about} Ghép thêm DMD2 để chỉ cần rất ít bước.`, license: "DMD2: CC BY-NC 4.0 (không dùng thương mại)", links: [...known.links, DMD2] };
+}
+const link = (name, url) => { const a = put("a", name); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; };
+const titled = m => /^(npu|cpu)$/.test(m.group) && !m.custom ? `${m.name} (${m.group.toUpperCase()})` : m.name;
+const opened = new Set();
+// Everything there is to read about a model, for its card.
+function facts(m, kind) {
+  const info = aboutOf(m), audio = kind === "audio" ? store.audio_info?.[m.id] : null, dl = put("dl"), links = put("div", undefined, "links"), out = [];
+  const say = info.about || m.description;
+  if (say) out.push(put("p", say));
+  for (const [k, v] of [["Tác giả", audio?.developer || info.by], ["Kiến trúc", info.base], ["Định dạng", kind === "audio" && m.description], ["RAM cần", audio && mb(audio.required_memory)],
+    ["Khung ảnh", m.canvas && `${m.canvas} × ${m.canvas}`], ["Mặc định", m.steps && `${m.steps} bước, CFG ${num(m.cfg)}, ${m.scheduler}`], ["Giấy phép", audio?.license || info.license]]) if (v) dl.append(put("dt", k), put("dd", v));
+  if (dl.children.length) out.push(dl);
+  links.append(...info.links.map(([name, url]) => link(name, url)));
+  if (info.links.length) out.push(links);
+  const from = audio ? [...audio.repositories.map(r => ({ repository: r, files: [] }))] : m.sources || [];
+  if (from.length || audio?.archive) {
+    const box = put("details"), list = put("ul"), key = `${kind}:${m.id}`;
+    box.append(put("summary", "Nguồn file app tải về"));
+    list.append(...from.map(s => { const li = put("li"); li.append(link(s.repository, HF + s.repository), s.files.length ? `: ${s.files.join(", ")}` : ""); return li; }));
+    if (audio?.archive) { const li = put("li"); li.append(link(audio.archive.split("/").slice(3, 5).join("/"), audio.archive.split("/releases/")[0]), `: ${audio.archive.split("/").at(-1)}`); list.append(li); }
+    box.append(list); box.open = opened.has(key);
+    box.ontoggle = () => { if (box.isConnected) opened[box.open ? "add" : "delete"](key); };
+    out.push(box);
+  }
+  return out;
+}
+// ---- Model management. Open only to the page that the phone serves itself. ----
 const REFUSED = {
   download_running: "Đang tải một model khác. Mỗi lần chỉ tải được một model ảnh hoặc bộ phóng to.",
   downloaded: "Model này đã có trên máy.", unsupported: "Máy này không chạy được model này.",
@@ -340,13 +704,12 @@ async function manage(action, body) {
     });
   } catch { throw new Error("Không gọi được điện thoại. Kiểm tra Device link còn bật và Wi-Fi."); }
   const json = await response.json();
-  if (body) log(`POST /manage/${action} ${body.id}  ${response.status}`);
+  if (body && action !== "run") log(`POST /manage/${action} ${body.id}  ${response.status}`);
   if (!response.ok) throw new Error(REFUSED[json.code] || json.error);
   return json;
 }
 async function openManage() {
   $("manageOff").hidden = served; $("manageOn").hidden = !served;
-  if (host) $("manageLink").href = `http://${host}:8808/`;
   if (served) await loadStore();
 }
 async function loadStore() {
@@ -393,13 +756,14 @@ function change(action, body, done) {
       manageSay(done);
       if (action === "delete") { store = await manage("models"); showStore(); await refreshCatalog(); if (connected && !testing) await refreshAudio(); }
       else await takeStatus(now);
-    } catch (error) { manageSay(error.message, true); event.target.disabled = false; }
+    } catch (error) { manageSay(error.message, true); event.target.disabled = false; shownStore = ""; }
     watchStore();
   };
 }
 function item(m, kind) {
   // The same model often comes once for the NPU and once for the CPU.
-  const name = /^(npu|cpu)$/.test(m.group) && !m.custom ? `${m.name} (${m.group.toUpperCase()})` : m.name;
+  const name = titled(m), badges = put("div", undefined, "badges");
+  const badge = (words, on) => badges.append(put("span", words, on ? "badge on" : "badge"));
   const row = document.createElement("div"), text = document.createElement("div"), acts = document.createElement("div");
   const line = (words, cls) => { const p = document.createElement("p"); p.textContent = words; p.className = cls; text.append(p); };
   const button = (label, run, cls = "") => { const b = document.createElement("button"); b.textContent = label; b.className = cls; b.onclick = run; b.setAttribute("aria-label", `${label} ${name}`); acts.append(b); };
@@ -407,11 +771,12 @@ function item(m, kind) {
   const ask = () => confirm(`Xóa ${name} khỏi điện thoại?${kind === "image" ? " Ảnh đã tạo được giữ lại." : ""}${m.custom ? " Model này do bạn tự thêm, app không tải lại được." : ""}`);
   const remove = event => { if (ask()) change("delete", { kind, id: m.id }, `Đã xóa ${name}.`)(event); };
   row.className = "item"; acts.className = "acts";
-  line(m.name, ""); text.firstChild.style.fontWeight = 600;
+  text.append(put("h3", m.name), badges);
   const body = { kind, id: m.id };
   if (kind === "audio") {
     const busy = /ing$/.test(m.state);
-    line([m.description, mb(m.size_bytes), AUDIO_STATE[m.state]].join(" · "), "hint");
+    badge(AUDIO_STATE[m.state], m.downloaded); badge(m.type === "asr" ? "Nghe" : "Đọc"); badge(mb(m.size_bytes));
+    text.append(...facts(m, kind));
     if (m.error) line(m.error, "bad");
     if (m.state === "downloading") {
       bar(m.downloaded_bytes, m.download_bytes);
@@ -426,8 +791,9 @@ function item(m, kind) {
     }
   } else {
     const now = store.download?.id === m.id ? store.download : null, running = store.serving === m.id;
-    line([m.size, running ? "đang chạy" : m.downloaded ? "đã tải" : "chưa tải"].filter(Boolean).join(" · "), "hint");
-    if (m.description) line(m.description, "hint");
+    badge(running ? "đang chạy" : m.downloaded ? "đã tải" : "chưa tải", m.downloaded);
+    if (m.size) badge(m.custom ? "tự thêm" : m.size);
+    text.append(...facts(m, kind));
     if (now && fetching(store)) {
       bar(now.downloaded, now.total);
       line(now.state === "extracting" ? "Đang giải nén…" : now.total ? `${mb(now.downloaded)} / ${mb(now.total)}` : "Đang chuẩn bị…", "hint");
@@ -440,7 +806,12 @@ function item(m, kind) {
   row.append(text, acts);
   return row;
 }
+let shownStore = "";
 function showStore() {
+  // Drawn anew only for news: a list that changes under the finger is no use.
+  const state = JSON.stringify([store, $("onlyHave").checked]);
+  if (state === shownStore) return;
+  shownStore = state;
   const groups = [["Ảnh và video trên NPU (DiT)", "image", m => m.group === "dit"], ["Ảnh trên NPU", "image", m => m.group === "npu"], ["Ảnh trên CPU và GPU", "image", m => m.group === "cpu"], ["Phóng to ảnh", "upscaler", () => true], ["Âm thanh", "audio", () => true]];
   const shown = m => !$("onlyHave").checked || m.downloaded || m.state === "downloading" || (fetching(store) && store.download.id === m.id);
   const focus = document.activeElement?.closest("#lists") && document.activeElement.getAttribute("aria-label");
@@ -448,10 +819,9 @@ function showStore() {
   $("lists").replaceChildren(...groups.flatMap(([title, kind, mine]) => {
     const list = store[kind].filter(mine).filter(shown);
     if (!list.length) return [];
-    const section = document.createElement("section"), h = document.createElement("h2");
-    h.textContent = title;
-    section.append(h, ...list.map(m => item(m, kind)));
-    return [section];
+    const grid = put("div", undefined, "group");
+    grid.append(...list.map(m => item(m, kind)));
+    return [put("h2", title), grid];
   }));
   if (!$("lists").children.length) $("lists").textContent = "Chưa có model nào được tải.";
   // The list was drawn anew; whoever goes by keyboard stays where they were.
@@ -521,7 +891,9 @@ async function image8081(path, options) {
 
 // Ready = /status matches what was asked for AND the generation port answers:
 // "running" alone only means the backend process has started.
+let loadedModel = ""; // the one that generate() runs on
 async function load(id, width, height, signal) {
+  loadedModel = id;
   const matches = s => s.state === "running" && s.serving_model_id === id && s.width === width && s.height === height;
   const healthy = () => fetch(`http://${host}:8081/health`, { signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) }).then(r => r.ok, () => false);
   if (matches(await control("/status", null, signal)) && await healthy()) return;
@@ -540,12 +912,13 @@ async function load(id, width, height, signal) {
 // Generates once and returns the complete event, with the MP4 of a video model.
 async function generate(body, signal, onProgress = () => {}) {
   const response = await image8081("/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
-  const video = [];
+  const video = [], start = performance.now(), times = [];
   let steps = 0;
   for await (const { data } of events(response)) {
     if (data.type === "error") throw new Error(data.message);
-    if (data.type === "progress") { steps++; onProgress(data); }
+    if (data.type === "progress") { steps++; times.push(performance.now()); onProgress(data); }
     if (data.type === "video") video.push(bytesOf(data.data));
+    if (data.type === "complete") recordRun(data.generation_time_ms || performance.now() - start, times);
     if (data.type === "complete") return { ...data, steps, blob: new Blob([bytesOf(data.image)], { type: `image/${data.format}` }), video: video.length ? new Blob(video, { type: "video/mp4" }) : null };
   }
   throw new Error("Kết nối đóng trước khi có kết quả.");
@@ -1185,6 +1558,7 @@ $("report").onclick = async () => {
   try { await copyText(text); $("report").textContent = "Đã sao chép"; setTimeout(() => { $("report").textContent = "Sao chép báo cáo"; }, 2000); }
   catch { $("log").textContent += `\n${text}\n`; $("summary").textContent += " Trình duyệt chặn sao chép; báo cáo nằm ở tab Nhật ký."; }
 };
+if (served) $("t-dash").click();
 if ($("ip").value) $("conn").requestSubmit();
 </script>
 </body>

@@ -18,6 +18,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.createBitmap
 import io.github.xororz.localdream.R
+import io.github.xororz.localdream.data.RunStats
 import io.github.xororz.localdream.utils.Http
 import io.github.xororz.localdream.utils.LocalNetworkPermission
 import java.io.BufferedReader
@@ -363,6 +364,8 @@ class BackgroundGenerationService : Service() {
                     val video = if (expectVideo) ByteArrayOutputStream() else null
                     val reader = BufferedReader(InputStreamReader(responseBody.byteStream()))
                     var messageCount = 0
+                    val generationStart = System.currentTimeMillis()
+                    val stepTimes = mutableListOf<Long>()
                     // Reused across progress previews: with the diffusion
                     // process shown every step would otherwise allocate a
                     // fresh width*height IntArray (4 MB at 1024x1024).
@@ -391,6 +394,7 @@ class BackgroundGenerationService : Service() {
 
                                 "progress" -> {
                                     val step = message.optInt("step")
+                                    stepTimes += System.currentTimeMillis()
                                     val totalSteps = message.optInt("total_steps")
                                     val progress = step.toFloat() / totalSteps
 
@@ -449,6 +453,19 @@ class BackgroundGenerationService : Service() {
                                         "JSONObject parsing took: ${jsonParseTime}ms, data length: ${data.length}",
                                     )
                                     val completeStartTime = System.currentTimeMillis()
+                                    val modelId = BackendService.servingModelId.value
+                                    if (backendHost == LOCAL_BACKEND_HOST && modelId != null) {
+                                        RunStats.getInstance(applicationContext).add(
+                                            RunStats.Run(
+                                                completeStartTime,
+                                                RunStats.Type.IMAGE,
+                                                modelId,
+                                                completeStartTime - generationStart,
+                                                stepTimes.size.toDouble(),
+                                                RunStats.usualStep(stepTimes),
+                                            ),
+                                        )
+                                    }
 
                                     // 1. Extract fields from JSON
                                     val extractStart = System.currentTimeMillis()

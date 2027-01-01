@@ -7,6 +7,7 @@ import io.github.xororz.localdream.BuildConfig
 import io.github.xororz.localdream.data.GenerationPreferences
 import io.github.xororz.localdream.data.Model
 import io.github.xororz.localdream.data.ModelStorage
+import io.github.xororz.localdream.data.RunStats
 import io.github.xororz.localdream.service.AudioDownloadService
 import io.github.xororz.localdream.utils.Http
 import java.io.File
@@ -84,6 +85,8 @@ class AudioRuntimeRegistry(
     private val log: (String) -> Unit = {},
     private val queueTimeoutMs: Long = QUEUE_TIMEOUT_MS,
     private val npuGuard: NpuGuard? = null,
+    // A finished run: the model, seconds of sound heard or spoken, and the time it took.
+    private val onRun: (spec: AudioModelSpec, seconds: Double, ms: Long) -> Unit = { _, _, _ -> },
     specs: List<AudioModelSpec> = AudioModels.ALL,
 ) {
     private val slots = specs.groupBy { it.id }.values.map { variants ->
@@ -139,15 +142,17 @@ class AudioRuntimeRegistry(
     suspend fun <T> admit(type: AudioModelType, block: suspend () -> T): T = slot(type).admit(block)
 
     /** Transcribes [samples]. Call within [admit]. */
-    suspend fun transcribe(samples: FloatArray, sampleRate: Int): String = slot(AudioModelType.ASR).run("transcribe") {
+    suspend fun transcribe(samples: FloatArray, sampleRate: Int): String = slot(AudioModelType.ASR).run("transcribe", { samples.size.toDouble() / sampleRate }) {
         asr.transcribe(samples, sampleRate)
     }
 
     /** Speaks [text], one sentence per call of [onSamples]. Call within [admit]. */
     suspend fun synthesize(text: String, voice: String, speed: Float, onSamples: (FloatArray) -> Unit) {
         val job = currentCoroutineContext().job
-        slot(AudioModelType.TTS).run("synthesize") {
+        var spoken = 0L
+        slot(AudioModelType.TTS).run("synthesize", { spoken.toDouble() / tts.sampleRate }) {
             tts.synthesize(text, voice, speed) { samples ->
+                spoken += samples.size
                 onSamples(samples)
                 job.isActive
             }
@@ -420,7 +425,7 @@ class AudioRuntimeRegistry(
             }
         }
 
-        suspend fun <T> run(what: String, block: () -> T): T {
+        suspend fun <T> run(what: String, seconds: () -> Double, block: () -> T): T {
             var held = false
             withTimeoutOrNull(queueTimeoutMs) {
                 engine.lock()
@@ -441,7 +446,10 @@ class AudioRuntimeRegistry(
                         throw AudioException(AudioError.INFERENCE_ERROR, "The model failed on this request.", cause = e)
                     }
                 }
-                log("$id: $what took ${millisSince(start)} ms, ${availableMemory() shr 20} MB free")
+                val ms = millisSince(start)
+                log("$id: $what took $ms ms, ${availableMemory() shr 20} MB free")
+                // One that was given up halfway says nothing about the speed.
+                if (currentCoroutineContext().job.isActive) onRun(status.value.spec, seconds(), ms)
                 return result
             } finally {
                 engine.unlock()
@@ -508,6 +516,12 @@ class AudioRuntimeRegistry(
                 },
                 onDownloadStarted = { AudioDownloadService.start(app) },
                 log = { Log.i(TAG, it) },
+                onRun = { spec, seconds, ms ->
+                    val type = if (spec.type == AudioModelType.ASR) RunStats.Type.ASR else RunStats.Type.TTS
+                    RunStats.getInstance(app).add(
+                        RunStats.Run(System.currentTimeMillis(), type, if (spec.npu) "${spec.id} (NPU)" else spec.id, ms, seconds),
+                    )
+                },
                 npuGuard = NpuGuard(File(app.filesDir, "audio_npu_starting"), BuildConfig.VERSION_CODE),
                 specs = AudioModels.forDevice(npu = npu != null),
             )

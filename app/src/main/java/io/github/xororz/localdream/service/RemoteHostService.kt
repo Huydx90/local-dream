@@ -20,6 +20,7 @@ import io.github.xororz.localdream.R
 import io.github.xororz.localdream.audio.AudioHostApiHandler
 import io.github.xororz.localdream.audio.AudioPreferences
 import io.github.xororz.localdream.audio.AudioRuntimeRegistry
+import io.github.xororz.localdream.data.DeviceLoad
 import io.github.xororz.localdream.data.DitResolution
 import io.github.xororz.localdream.data.Model
 import io.github.xororz.localdream.data.ModelRepository
@@ -45,6 +46,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
@@ -125,6 +127,12 @@ class RemoteHostService : Service() {
             scope.launch {
                 addresses.drop(1).collect {
                     getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, createNotification())
+                }
+            }
+            scope.launch(Dispatchers.Default) {
+                while (true) {
+                    DeviceLoad.sample(applicationContext)
+                    delay(DeviceLoad.INTERVAL_MS)
                 }
             }
             startAudioServer()

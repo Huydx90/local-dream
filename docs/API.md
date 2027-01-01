@@ -110,7 +110,8 @@ Gửi `{"model_id": "MODEL_ID"}` để dừng model đó, hoặc `{}` để dừ
 
 Mở `http://<IP>:8808/` bằng trình duyệt trên máy khác cùng mạng: đó là trang
 [`api_test.html`](api_test.html) có sẵn trong app, tự biết địa chỉ nên không cần nhập IP. Tab
-**Model** tải, hủy tải, xóa model ảnh, bộ phóng to, model âm thanh, và nạp/gỡ model âm thanh.
+**Tổng quan** có biểu đồ RAM, nhiệt độ pin, số lượt chạy và tốc độ tạo ảnh, đọc, nghe. Tab
+**Model** có mô tả, giấy phép, link GitHub/Hugging Face của từng model, và tải, hủy tải, xóa model ảnh, bộ phóng to, model âm thanh, và nạp/gỡ model âm thanh.
 
 Trang dùng các route sau. Body là JSON `{"kind": "image" | "upscaler" | "audio", "id": "..."}`.
 
@@ -118,6 +119,8 @@ Trang dùng các route sau. Body là JSON `{"kind": "image" | "upscaler" | "audi
 |---|---|
 | `GET /manage/models` | Mọi model, đã tải hay chưa, kèm dung lượng trống và nội dung của `status` |
 | `GET /manage/status` | Lượt tải đang chạy, model ảnh đang chạy, trạng thái model âm thanh |
+| `GET /manage/stats` | Thông tin máy, mẫu RAM/nhiệt độ 1 giờ gần nhất, 1.000 lượt chạy gần nhất (chỉ số đo, không có nội dung) |
+| `POST /manage/run` | Ghi một lượt tạo ảnh vào thống kê: thêm `ms`, `steps`, `step_ms`. Ảnh do ứng dụng khác tạo qua cổng 8081 không được tự ghi |
 | `POST /manage/download` | Tải. Mỗi lần một model ảnh hoặc bộ phóng to; `"upgrade": true` cho bản âm thanh tốt hơn |
 | `POST /manage/cancel` | Hủy tải |
 | `POST /manage/delete` | Xóa. Ảnh đã tạo được giữ, trừ khi gửi `"keep_history": false`. Model đang chạy bị từ chối (409) |

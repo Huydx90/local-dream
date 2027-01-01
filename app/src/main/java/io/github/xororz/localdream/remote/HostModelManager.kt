@@ -2,13 +2,19 @@ package io.github.xororz.localdream.remote
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.util.Log
+import io.github.xororz.localdream.BuildConfig
 import io.github.xororz.localdream.audio.AudioException
+import io.github.xororz.localdream.audio.AudioModelSpec
 import io.github.xororz.localdream.audio.AudioRuntimeRegistry
+import io.github.xororz.localdream.data.DeviceLoad
 import io.github.xororz.localdream.data.Model
 import io.github.xororz.localdream.data.ModelRepository
 import io.github.xororz.localdream.data.ModelStorage
+import io.github.xororz.localdream.data.RunStats
 import io.github.xororz.localdream.data.UpscalerRepository
+import io.github.xororz.localdream.data.getDeviceSoc
 import io.github.xororz.localdream.service.BackendService
 import io.github.xororz.localdream.service.ModelDownloadService
 import io.github.xororz.localdream.service.ModelDownloadService.DownloadState
@@ -36,6 +42,8 @@ class HostModelManager(private val context: Context) {
         when ("$method $action") {
             "GET models" -> ok(models())
             "GET status" -> ok(status())
+            "GET stats" -> ok(stats())
+            "POST run" -> ok(record(body))
             "POST download" -> change { download(body) }
             "POST cancel" -> change { cancel(body) }
             "POST delete" -> change { delete(body) }
@@ -90,6 +98,11 @@ class HostModelManager(private val context: Context) {
                             .put("custom", it.isCustom)
                             .put("downloaded", it.isDownloaded)
                             .put("supported", npu || it.runOnCpu || it.isCustom)
+                            .put("sources", sources(it.sources))
+                            .put("canvas", it.generationSize)
+                            .put("steps", it.defaults.steps.toInt())
+                            .put("cfg", it.defaults.cfg.toDouble())
+                            .put("scheduler", it.defaults.scheduler)
                     },
                 ),
             )
@@ -102,9 +115,58 @@ class HostModelManager(private val context: Context) {
                             .put("name", it.name)
                             .put("description", it.description)
                             .put("downloaded", it.isDownloaded)
+                            .put("sources", sources(listOf(it.fileUri)))
                     },
                 ),
             )
+            .put("audio_info", JSONObject().apply { audio.specs.forEach { put(it.id, about(it)) } })
+    }
+
+    /** Where the files come from: each repository once, with the files taken from it. */
+    private fun sources(files: List<String>): JSONArray = JSONArray(
+        files.groupBy({ it.substringBefore("/resolve/") }) {
+            it.substringAfter('|', it.substringAfterLast('/'))
+        }.map { (repository, names) ->
+            JSONObject().put("repository", repository).put("files", JSONArray(names))
+        },
+    )
+
+    private fun about(spec: AudioModelSpec): JSONObject {
+        val own = spec.files.filter { !it.packed }.map { it.source ?: spec.repository }.map { it.substringBefore("/resolve/") }
+        return JSONObject()
+            .put("developer", spec.developer)
+            .put("license", spec.license)
+            .put("required_memory", spec.requiredMemoryBytes)
+            .put("repositories", JSONArray(own.distinct()))
+            .put("archive", spec.archive?.url ?: JSONObject.NULL)
+    }
+
+    /** What the charts show. Only host mode takes samples, so there are some whenever this is asked. */
+    private fun stats(): JSONObject = JSONObject()
+        .put("now", System.currentTimeMillis())
+        .put("device", Build.MODEL)
+        .put("chip", getDeviceSoc())
+        .put("android", Build.VERSION.RELEASE)
+        .put("app", BuildConfig.VERSION_NAME)
+        .put("memory", DeviceLoad.totalMemory(context))
+        .put("free_bytes", Model.getModelsDir(context).usableSpace)
+        .put("samples", DeviceLoad.toJson())
+        .put("runs", JSONArray(RunStats.getInstance(context).all().map { it.toJson() }))
+
+    // The page measures its own images: the image port is another program,
+    // which tells this one nothing.
+    private fun record(body: JSONObject): JSONObject {
+        val model = image(body).id
+        val ms = body.optLong("ms")
+        val steps = body.optInt("steps")
+        val stepMs = body.optLong("step_ms")
+        if (ms !in 1..MAX_RUN_MS || steps !in 1..MAX_STEPS || stepMs !in 0..ms) {
+            throw Refusal(400, "invalid", "These are not the figures of a run.")
+        }
+        RunStats.getInstance(context).add(
+            RunStats.Run(System.currentTimeMillis(), RunStats.Type.IMAGE, model, ms, steps.toDouble(), stepMs),
+        )
+        return JSONObject().put("ok", true)
     }
 
     /** What can change from one second to the next; cheap enough to poll. */
@@ -256,6 +318,8 @@ class HostModelManager(private val context: Context) {
         const val KIND_IMAGE = "image"
         const val KIND_UPSCALER = "upscaler"
         const val KIND_AUDIO = "audio"
+        const val MAX_RUN_MS = 6 * 3_600_000L
+        const val MAX_STEPS = 1000
         const val SERVICE_START_MS = 2000L
     }
 }

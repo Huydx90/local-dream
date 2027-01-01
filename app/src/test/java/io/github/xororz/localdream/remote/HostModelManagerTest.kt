@@ -3,8 +3,10 @@ package io.github.xororz.localdream.remote
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import io.github.xororz.localdream.audio.AudioRuntimeRegistry
+import io.github.xororz.localdream.data.DeviceLoad
 import io.github.xororz.localdream.data.Model
 import io.github.xororz.localdream.data.ModelRepository
+import io.github.xororz.localdream.data.RunStats
 import io.github.xororz.localdream.data.UpscalerRepository
 import io.github.xororz.localdream.service.ModelDownloadService
 import java.io.File
@@ -54,7 +56,7 @@ class HostModelManagerTest {
     @Before
     fun start() {
         // They keep the folders of the test before this one.
-        listOf(ModelRepository::class.java, UpscalerRepository::class.java, AudioRuntimeRegistry::class.java).forEach {
+        listOf(ModelRepository::class.java, UpscalerRepository::class.java, AudioRuntimeRegistry::class.java, RunStats::class.java).forEach {
             it.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         }
         server.start()
@@ -149,6 +151,35 @@ class HostModelManagerTest {
         assertEquals(409, code)
         assertEquals("downloaded", JSONObject(text).getString("code"))
         assertNull(shadowOf(app).nextStartedService)
+    }
+
+    @Test
+    fun saysWhereModelsComeFrom() {
+        val all = JSONObject(call("/manage/models").second)
+        val source = named(all.getJSONArray("image"), "anythingv5cpu").getJSONArray("sources").getJSONObject(0)
+        assertEquals("xororz/sd-mnn", source.getString("repository"))
+        assertEquals("AnythingV5.zip", source.getJSONArray("files").getString(0))
+        assertEquals("hexgrad", all.getJSONObject("audio_info").getJSONObject("kokoro").getString("developer"))
+    }
+
+    @Test
+    fun recordsRunsForTheCharts() {
+        fun run(id: String, ms: Int, steps: Int) = call("/manage/run", """{"kind":"image","id":"$id","ms":$ms,"steps":$steps,"step_ms":600}""").first
+        assertEquals(404, run("no-such-model", 5000, 8))
+        assertEquals(400, run("anythingv5cpu", -1, 8))
+        assertEquals(400, run("anythingv5cpu", 5000, 0))
+        assertEquals(200, run("anythingv5cpu", 5000, 8))
+        DeviceLoad.sample(app)
+        var stats = JSONObject()
+        for (i in 1..50) {
+            stats = JSONObject(call("/manage/stats").second)
+            if (stats.getJSONArray("runs").length() > 0) break
+            Thread.sleep(20)
+        }
+        val run = stats.getJSONArray("runs").getJSONObject(0)
+        assertEquals("image", run.getString("type"))
+        assertEquals(600, run.getInt("step_ms"))
+        assertTrue(stats.getJSONArray("samples").getJSONObject(0).has("free"))
     }
 
     @Test
