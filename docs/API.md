@@ -248,8 +248,7 @@ Chuỗi trả về gán thẳng được vào `img.src`. Khi gọi từ trình d
 - Mở trang từ file trên máy hoặc `http://localhost`. Trang trên website thường bị chặn khi
   gọi địa chỉ `http://` trong mạng nội bộ; khi đó hãy gọi API từ backend của bạn.
 - Nếu trình duyệt hỏi quyền truy cập thiết bị trong mạng nội bộ, chọn cho phép.
-- `/upscale` chưa gọi được từ trình duyệt: cổng 8081 không cho phép các header `X-...` qua
-  CORS. Python, `curl` và app di động không bị giới hạn này.
+- `/upscale` gọi được từ trình duyệt từ bản v90. Bản cũ hơn chỉ gọi được bằng Python, `curl` và app di động.
 
 ## 7. Xử lý sự cố
 

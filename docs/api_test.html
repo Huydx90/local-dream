@@ -44,6 +44,19 @@ summary{cursor:pointer;padding-block:8px}
 details>*+*{margin-top:10px}
 #frame{display:grid;place-items:center;min-height:min(60vh,520px);background:var(--bg);border-radius:12px;padding:12px}
 #out{max-width:100%;max-height:72vh;border-radius:8px}
+#out,#upOut{cursor:zoom-in}
+#upOut{max-width:100%;border-radius:8px}
+#zoom{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#0b0e14;color:#fff}
+#zoom[open]{display:grid;grid-template-rows:minmax(0,1fr) auto}
+#zoomArea{position:relative;overflow:hidden;touch-action:none;cursor:grab;outline-offset:-3px}
+#zoomArea:active{cursor:grabbing}
+#zoomImg{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;user-select:none;-webkit-user-drag:none}
+#zoomBar{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#161b26}
+#zoomBar button,#zoomBar .btn,#zoomBar input{background:#232a39;border-color:#39435a;color:#fff}
+#zoomRange{flex:1 1 140px;max-width:420px;padding:0;accent-color:#7fb2f5}
+#zoomBar label{display:flex;align-items:center;color:#fff}
+#zoomPct{width:84px;text-align:right}
+#zoomBar .step{width:44px;padding:0;font-size:22px}
 #msg{margin:0;overflow-wrap:anywhere}#msg.bad{color:var(--bad);font-weight:600}
 progress{width:100%;height:8px;accent-color:var(--accent)}
 #shots{display:flex;gap:8px;overflow-x:auto}
@@ -236,22 +249,33 @@ a{color:var(--accent)}
   <div id="frame"><p class="hint" id="empty">Ảnh hoặc video sẽ hiện ở đây.</p><img id="out" alt="Ảnh vừa tạo" hidden><video id="clip" controls loop hidden></video></div>
   <progress id="bar" max="1" value="0" hidden></progress>
   <p id="msg" role="status"></p>
-  <div class="acts" id="tools" hidden><a class="btn" id="save">Tải về</a><button type="button" id="reuse">Dùng làm ảnh gốc</button><button type="button" id="keep">Giữ seed này</button></div>
+  <div class="acts" id="tools" hidden><a class="btn" id="save">Tải về</a><button type="button" id="view">Xem và thu phóng</button><button type="button" id="reuse">Dùng làm ảnh gốc</button><button type="button" id="keep">Giữ seed này</button></div>
   <div id="shots"></div>
   <details><summary>Lệnh curl tương đương</summary><pre id="curl">Tạo ảnh một lần để xem lệnh.</pre><button type="button" id="copy">Sao chép</button></details>
 </section>
 </main>
 <div class="view" id="upscale" role="tabpanel" aria-labelledby="t-upscale" hidden>
 <section>
-  <p class="hint">Phóng to ảnh 4 lần. Bản app hiện tại chưa cho trình duyệt gọi API này (cổng 8081 chặn header <code>X-…</code> qua CORS). Nếu bị chặn, tải file pixel rồi chạy lệnh curl bên dưới.</p>
+  <p class="hint">Phóng to ảnh 4 lần. Chưa có bộ phóng to thì tải ở tab Model, mục Phóng to ảnh. Chạm vào ảnh kết quả để thu phóng.</p>
   <label>Bộ phóng to<select id="upscaler" disabled><option value="">Kết nối để xem</option></select></label>
   <label>Ảnh cần phóng to<input id="upFile" type="file" accept="image/*"></label>
   <div class="acts"><button class="main" id="upGo" disabled>Phóng to</button><button id="upLast" disabled>Dùng ảnh vừa tạo</button><a class="btn" id="upRaw" hidden download="image.rgb">Tải file pixel</a></div>
   <p id="upMsg" role="status"></p>
   <pre id="upCurl" hidden></pre>
-  <img id="upOut" alt="Ảnh đã phóng to" style="max-width:100%" hidden>
+  <div class="acts" id="upTools" hidden><button type="button" id="upView">Xem và thu phóng</button><a class="btn" id="upSave" download="upscaled.jpg">Tải về</a></div>
+  <img id="upOut" alt="Ảnh đã phóng to" hidden>
 </section>
 </div>
+<dialog id="zoom" aria-label="Xem ảnh">
+  <div id="zoomArea" tabindex="0" aria-label="Ảnh. Kéo để di chuyển, chụm hai ngón tay hoặc lăn chuột để thu phóng"><img id="zoomImg" alt=""></div>
+  <div id="zoomBar">
+    <button type="button" class="step" id="zoomOut" aria-label="Thu nhỏ">−</button>
+    <input type="range" id="zoomRange" min="0" max="1000" step="1" aria-label="Mức thu phóng">
+    <button type="button" class="step" id="zoomIn" aria-label="Phóng to">+</button>
+    <label><input type="text" inputmode="numeric" id="zoomPct" aria-label="Phần trăm">&nbsp;%</label>
+    <button type="button" id="zoomFit">Vừa màn hình</button><a class="btn" id="zoomSave">Tải về</a><button type="button" id="zoomClose">Đóng</button>
+  </div>
+</dialog>
 <div class="view" id="audio" role="tabpanel" aria-labelledby="t-audio" hidden>
   <section><h2>Model</h2><div id="audioModels"><p class="hint">Kết nối để xem model âm thanh.</p></div><button id="audioRefresh" style="justify-self:start">Làm mới</button><p id="audioMsg" role="status"></p></section>
   <label>Nhóm API<select id="family"><option value="openai">Tương thích OpenAI (/v1)</option><option value="native">Riêng của Local Dream</option></select></label>
@@ -1003,7 +1027,7 @@ function show(shot) {
   $("out").src = shot.url;
   if (shot.video) $("clip").src = shot.video; else { $("clip").pause(); $("clip").removeAttribute("src"); }
   $("out").hidden = !!shot.video; $("clip").hidden = !shot.video;
-  $("tools").hidden = false; $("reuse").hidden = !!shot.video; $("upLast").disabled = false;
+  $("tools").hidden = false; $("view").hidden = $("reuse").hidden = !!shot.video; $("upLast").disabled = false;
   $("empty").hidden = true;
 }
 
@@ -1121,15 +1145,89 @@ async function upscaleNow(blob) {
     $("upCurl").textContent = `curl http://${host}:8081/upscale ${heads} --data-binary @image.rgb -o upscaled.jpg`;
     await upscalerReady(AbortSignal.timeout(90000));
     const result = await upscaleImage(image, path);
-    $("upOut").src = URL.createObjectURL(result); $("upOut").hidden = false;
+    $("upOut").src = $("upSave").href = URL.createObjectURL(result); $("upOut").hidden = $("upTools").hidden = false;
     report("upMsg", `Xong, ${Math.round(result.size / 1024)} KB.`);
   } catch (error) {
-    report("upMsg", error.blocked ? "Trình duyệt chặn yêu cầu này (CORS). Hãy tải file pixel rồi chạy lệnh curl bên dưới." : error.message, true);
+    report("upMsg", error.blocked ? "Trình duyệt chặn yêu cầu này, có thể do app cũ hơn v90. Cập nhật app, hoặc tải file pixel rồi chạy lệnh curl bên dưới." : error.message, true);
   }
   $("upGo").disabled = false; $("upLast").disabled = !current;
 }
 $("upGo").onclick = () => upscaleNow($("upFile").files[0]);
 $("upLast").onclick = () => upscaleNow(current?.blob);
+
+// ---- Picture viewer: 100 % is one pixel of the picture per pixel of the page ----
+const zoom = { scale: 1, x: 0, y: 0, min: 1, max: 8, fitted: true, points: new Map() };
+function zoomDraw() {
+  const area = $("zoomArea"), img = $("zoomImg");
+  for (const [axis, room, size] of [["x", area.clientWidth, img.naturalWidth * zoom.scale], ["y", area.clientHeight, img.naturalHeight * zoom.scale]]) {
+    // In the middle while it fits, else without a gap at the edges.
+    zoom[axis] = size <= room ? (room - size) / 2 : Math.min(0, Math.max(room - size, zoom[axis]));
+  }
+  img.style.transform = `translate(${zoom.x}px,${zoom.y}px) scale(${zoom.scale})`;
+  $("zoomRange").value = Math.round(1000 * Math.log(zoom.scale / zoom.min) / Math.log(zoom.max / zoom.min));
+  if (document.activeElement !== $("zoomPct")) $("zoomPct").value = Math.round(zoom.scale * 100);
+  $("zoomOut").disabled = zoom.scale <= zoom.min; $("zoomIn").disabled = zoom.scale >= zoom.max;
+}
+// Keeps what is at (x, y) of the area there; the middle if not said.
+function zoomTo(scale, x = $("zoomArea").clientWidth / 2, y = $("zoomArea").clientHeight / 2) {
+  const next = Math.min(zoom.max, Math.max(zoom.min, scale)), by = next / zoom.scale;
+  zoom.x = x - (x - zoom.x) * by; zoom.y = y - (y - zoom.y) * by;
+  zoom.scale = next; zoom.fitted = false;
+  zoomDraw();
+}
+function zoomFit() {
+  const area = $("zoomArea"), img = $("zoomImg"), fit = Math.min(area.clientWidth / img.naturalWidth, area.clientHeight / img.naturalHeight);
+  zoom.min = Math.min(fit, 1); zoom.max = Math.max(8, fit); zoom.scale = Math.min(fit, 1); zoom.fitted = true;
+  zoomDraw();
+}
+async function openZoom(src, name) {
+  const img = $("zoomImg");
+  img.style.transform = "scale(0)"; img.src = src;
+  $("zoomSave").href = src; $("zoomSave").download = name;
+  zoom.points.clear();
+  if (!$("zoom").open) $("zoom").showModal();
+  $("zoomArea").focus({ preventScroll: true });
+  try { await img.decode(); } catch { return $("zoom").close(); }
+  zoomFit();
+}
+$("zoomIn").onclick = () => zoomTo(zoom.scale * 1.25);
+$("zoomOut").onclick = () => zoomTo(zoom.scale / 1.25);
+$("zoomFit").onclick = zoomFit;
+$("zoomClose").onclick = () => $("zoom").close();
+$("zoomRange").oninput = () => zoomTo(zoom.min * (zoom.max / zoom.min) ** ($("zoomRange").value / 1000));
+$("zoomPct").onchange = () => { const percent = parseFloat($("zoomPct").value.replace(",", ".")); $("zoomPct").blur(); if (percent > 0) zoomTo(percent / 100); else zoomDraw(); };
+$("zoomPct").onfocus = () => $("zoomPct").select();
+$("zoom").onkeydown = event => {
+  if (event.target === $("zoomPct")) { if (event.key === "Enter") $("zoomPct").blur(); return; }
+  const move = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[event.key];
+  if (event.key === "+" || event.key === "=") zoomTo(zoom.scale * 1.25);
+  else if (event.key === "-") zoomTo(zoom.scale / 1.25);
+  else if (event.key === "0") zoomFit();
+  else if (move && event.target === $("zoomArea")) { zoom.x += move[0]; zoom.y += move[1]; zoomDraw(); }
+  else return;
+  event.preventDefault();
+};
+{
+  const area = $("zoomArea"), at = event => { const box = area.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top]; };
+  // The middle of the fingers and how far apart they are.
+  const grip = () => {
+    const [a, b = a] = [...zoom.points.values()];
+    return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, wide: Math.hypot(a[0] - b[0], a[1] - b[1]) };
+  };
+  area.onpointerdown = event => { if (event.button || zoom.points.size > 1) return; area.setPointerCapture(event.pointerId); zoom.points.set(event.pointerId, at(event)); };
+  area.onpointermove = event => {
+    if (!zoom.points.has(event.pointerId)) return;
+    const before = grip(); zoom.points.set(event.pointerId, at(event)); const now = grip();
+    zoom.x += now.x - before.x; zoom.y += now.y - before.y;
+    if (before.wide > 0 && now.wide > 0) zoomTo(zoom.scale * now.wide / before.wide, now.x, now.y); else zoomDraw();
+  };
+  area.onpointerup = area.onpointercancel = event => zoom.points.delete(event.pointerId);
+  area.addEventListener("wheel", event => { event.preventDefault(); zoomTo(zoom.scale * Math.exp(-Math.max(-100, Math.min(100, event.deltaY)) / 400), ...at(event)); }, { passive: false });
+  area.ondblclick = event => zoom.scale > zoom.min * 1.01 ? zoomFit() : zoomTo(Math.max(1, zoom.min * 3), ...at(event));
+  new ResizeObserver(() => { if ($("zoom").open && $("zoomImg").naturalWidth) { if (zoom.fitted) zoomFit(); else zoomDraw(); } }).observe(area);
+}
+$("out").onclick = $("view").onclick = () => openZoom($("out").src, $("save").download || "image.jpg");
+$("upOut").onclick = $("upView").onclick = () => openZoom($("upOut").src, "upscaled.jpg");
 
 // ---- Audio ----
 let lastSpeech = null, audioInfo = [], audioTimer = 0;
@@ -1790,7 +1888,7 @@ function table(fields) {
   t.append(top, body); box.append(t); return box;
 }
 // Shows an answer of any kind in [out].
-async function show(response, out) {
+async function showAnswer(response, out) {
   const type = response.headers.get("Content-Type") || "", pre = put("pre");
   const player = blob => { const a = put("audio"); a.controls = true; a.src = URL.createObjectURL(blob); out.append(a); };
   if (type.startsWith("audio/pcm")) return player(wavOf(await response.arrayBuffer(), +response.headers.get("X-Sample-Rate") || 24000));
@@ -1862,7 +1960,7 @@ function apiItem(port, a) {
         }
         const response = await fetch(`http://${host}:${port}${path()}`, options).catch(() => { throw new Error(port === 8081 ? "Không gọi được cổng 8081. Hãy nạp một model ảnh trước (POST :8808/select)." : a.path.startsWith("/manage") && !served ? "Trình duyệt chặn: API này chỉ gọi được từ trang mở trên điện thoại." : `Không gọi được cổng ${port}.`); });
         log(`${port} ${method} ${path()}  ${response.status}`);
-        await show(response, out);
+        await showAnswer(response, out);
         message.className = response.ok ? "" : "bad";
         message.textContent = `HTTP ${response.status}, ${num((performance.now() - start) / 1000, 2)} giây`;
       } catch (error) { message.className = "bad"; message.textContent = error.message; }

@@ -978,7 +978,9 @@ int main(int argc, char **argv) {
   svr.set_default_headers({
       {"Access-Control-Allow-Origin", "*"},
       {"Access-Control-Allow-Methods", "GET, POST, OPTIONS"},
-      {"Access-Control-Allow-Headers", "Content-Type, Authorization"},
+      {"Access-Control-Allow-Headers",
+       "Content-Type, Authorization, X-Image-Width, X-Image-Height, "
+       "X-Upscaler-Path, X-Use-OpenCL"},
       {"Access-Control-Max-Age", "86400"},
   });
   svr.Options(R"(.*)", [](const httplib::Request &, httplib::Response &res) {
