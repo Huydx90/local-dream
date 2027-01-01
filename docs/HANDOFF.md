@@ -15,7 +15,7 @@ Tài liệu khác: [API.md](API.md) (API tạo ảnh và quản lý), [AUDIO_API
 | v86 | Glosso CPU đổi sang file fp32, sửa lỗi không nạp được | Chưa có kết quả |
 | v87 | Glosso tách thành hai card CPU và NPU | Chưa thử |
 | v88 | Nút **Import files** trên card model âm thanh, để dùng file có sẵn trong máy; tự ghép file bị chia phần | Chưa thử |
-| v89 | Nút tải tự nhận, tải và ghép file chia phần trên Releases | Chưa thử |
+| v89 | Nút tải tự nhận, tải và ghép file chia phần trên Releases; hiện số bản cạnh tên app | Chưa thử |
 
 Đo trên S25 Ultra, câu 2,6 giây: OpenPronounce NPU 0,11 giây, CPU 0,34 giây, cùng ra 30 âm. Lần gọi đầu tính cả nạp model: 7,16 giây (NPU), 1,53 giây (CPU).
 

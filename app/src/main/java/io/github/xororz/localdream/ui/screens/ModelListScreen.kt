@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.documentfile.provider.DocumentFile
 import androidx.navigation.NavController
+import io.github.xororz.localdream.BuildConfig
 import io.github.xororz.localdream.R
 import io.github.xororz.localdream.audio.AudioModelStorage
 import io.github.xororz.localdream.data.*
@@ -902,11 +903,21 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
             LargeTopAppBar(
                 title = {
                     Column {
-                        Text(
-                            text = "Local Dream✨",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "Local Dream✨",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                            )
+                            Text(
+                                text = "v${BuildConfig.VERSION_CODE}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                modifier = Modifier.alignByBaseline(),
+                            )
+                        }
                         Text(
                             text = if (isSelectionMode) {
                                 pluralStringResource(

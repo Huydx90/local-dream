@@ -148,6 +148,7 @@ class HostModelManager(private val context: Context) {
         .put("chip", getDeviceSoc())
         .put("android", Build.VERSION.RELEASE)
         .put("app", BuildConfig.VERSION_NAME)
+        .put("build", BuildConfig.VERSION_CODE)
         .put("memory", DeviceLoad.totalMemory(context))
         .put("free_bytes", Model.getModelsDir(context).usableSpace)
         .put("samples", DeviceLoad.toJson())
