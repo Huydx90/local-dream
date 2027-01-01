@@ -146,17 +146,20 @@ class AudioVariantsTest {
     }
 
     @Test
-    fun phonemeModelForTheNpuComesFromItsRelease() {
-        val spec = AudioModels.OPENPRONOUNCE_NPU_SM8750
-        // Two models, so that they can be compared, and two folders.
-        val offered = AudioModels.forDevice(npu = true).filter { "OpenPronounce" in it.name }
-        assertEquals(listOf("openpronounce-fp16-npu", "openpronounce-fp16"), offered.map { it.id })
-        assertEquals(listOf("phonemes/openpronounce-fp16-npu", "phonemes/openpronounce-fp16"), offered.map { it.folder })
-        assertEquals(AudioModels.OPENPRONOUNCE.outputs, spec.outputs)
-        // The name that Wav2Vec2Runtime looks for.
-        val file = spec.files.single()
-        assertEquals("model.bin", file.path)
-        assertTrue(spec.url("https://huggingface.co", file).startsWith("https://github.com/Huydx90/local-dream/releases/download/"))
+    fun phonemeModelsForTheNpuComeFromTheirReleases() {
+        // Models of their own, so that they can be compared, in folders of their own.
+        val offered = AudioModels.forDevice(npu = true).filter { it.type == AudioModelType.PHONEMES }
+        val ids = listOf("openpronounce-fp16-npu", "glosso-fp16-npu", "openpronounce-fp16", "glosso-fp16")
+        assertEquals(ids, offered.map { it.id })
+        assertEquals(ids.map { "phonemes/$it" }, offered.map { it.folder })
+        for (spec in offered.filter { it.npu }) {
+            assertEquals(offered.single { it.id + "-npu" == spec.id }.outputs, spec.outputs)
+            // The name that Wav2Vec2Runtime looks for.
+            val file = spec.files.single()
+            assertEquals("model.bin", file.path)
+            assertEquals(64, file.sha256.length)
+            assertTrue(spec.url("https://huggingface.co", file).startsWith("https://github.com/Huydx90/local-dream/releases/download/"))
+        }
     }
 
     @Test

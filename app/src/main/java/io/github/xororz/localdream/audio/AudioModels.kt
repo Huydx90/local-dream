@@ -230,7 +230,7 @@ object AudioModels {
     val GLOSSO = AudioModelSpec(
         id = "glosso-fp16",
         type = AudioModelType.PHONEMES,
-        name = "Glosso",
+        name = "Glosso (CPU)",
         developer = "Facebook",
         version = "wav2vec2-lv-60-espeak-cv-ft",
         format = "ONNX fp32",
@@ -245,11 +245,30 @@ object AudioModels {
         outputs = mapOf("logits" to PHONEMES),
     )
 
+    /** As [OPENPRONOUNCE_NPU_SM8750], of the other model. The NPU computes in fp16. */
+    val GLOSSO_NPU_SM8750 = GLOSSO.copy(
+        id = "glosso-fp16-npu",
+        name = "Glosso (NPU)",
+        format = "QNN context binary fp16",
+        backend = "NPU · Snapdragon 8 Elite (SM8750)",
+        npu = true,
+        // Not measured on a phone: the size of the file and room to work.
+        requiredMemoryBytes = 1300 * MB,
+        files = listOf(
+            AudioModelFile(
+                "model.bin",
+                0L,
+                "TODO",
+                source = "https://github.com/Huydx90/local-dream/releases/download/glosso-npu-sm8750-v1",
+            ),
+        ),
+    )
+
     val ALL = listOf(PARAKEET, KOKORO, OPENPRONOUNCE, GLOSSO)
 
     /**
      * What to offer; of models with the same id the first one that works is
      * used. Without [phonemes] the app was built without the code for these.
      */
-    fun forDevice(npu: Boolean, phonemes: Boolean = true): List<AudioModelSpec> = (if (npu) listOf(PARAKEET_NPU_SM8750, OPENPRONOUNCE_NPU_SM8750) + ALL else ALL).filter { phonemes || it.type != AudioModelType.PHONEMES }
+    fun forDevice(npu: Boolean, phonemes: Boolean = true): List<AudioModelSpec> = (if (npu) listOf(PARAKEET_NPU_SM8750, OPENPRONOUNCE_NPU_SM8750, GLOSSO_NPU_SM8750) + ALL else ALL).filter { phonemes || it.type != AudioModelType.PHONEMES }
 }

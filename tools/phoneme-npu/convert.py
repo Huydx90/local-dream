@@ -9,8 +9,8 @@ graph per length on shared weights.
 
     # OpenPronounce/wav2vec2-base-phones-en, onnx/model.onnx (AGPL-3.0)
     python convert.py model.onnx out --outputs logits hidden20
-    # onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX, onnx/model_fp16.onnx (Apache 2.0)
-    python convert.py model_fp16.onnx out --outputs logits
+    # onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX, onnx/model.onnx (Apache 2.0)
+    python convert.py model.onnx out --outputs logits
 
 The QNN inside onnxruntime-qnn (2.50) must not be newer than the one in the app.
 """

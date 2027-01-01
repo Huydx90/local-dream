@@ -57,8 +57,8 @@ Không có trong API của OpenAI. Chạy model âm vị rồi trả về số l
 
 | Trường | Ghi chú |
 |---|---|
-| `file` | Bắt buộc. WAV PCM 16-bit, mono, đúng 16000 Hz, 0,25–30 giây (bản NPU của OpenPronounce: tối đa 15 giây) |
-| `model` | Bắt buộc. `openpronounce-fp16` (CPU), `openpronounce-fp16-npu` (chỉ trên Snapdragon 8 Elite) hoặc `glosso-fp16` |
+| `file` | Bắt buộc. WAV PCM 16-bit, mono, đúng 16000 Hz, 0,25–30 giây (bản NPU: tối đa 15 giây) |
+| `model` | Bắt buộc. `openpronounce-fp16` (CPU), `glosso-fp16` (CPU), hoặc bản NPU chỉ có trên Snapdragon 8 Elite: `openpronounce-fp16-npu`, `glosso-fp16-npu` |
 | `outputs` | Các đầu ra, cách nhau bằng dấu phẩy. OpenPronounce có `logits` và `hidden20`; Glosso có `logits`. Mặc định `logits` |
 
 ```bash
@@ -162,7 +162,7 @@ curl http://<IP>:8082/tts/synthesize -d '{"text":"Hello there."}' -o out.wav
 - Chỉ phần nặng nhất (encoder) chạy NPU; hai phần nhỏ chạy theo từng chữ (decoder, joiner) chạy CPU, để không phải chờ NPU nhiều lần khi đang tạo ảnh. Hai việc chạy cùng lúc vẫn có thể làm nhau chậm lại đôi chút.
 - **OpenPronounce** cũng có bản NPU (328 MB), app tải từ [Releases của repo này](https://github.com/Huydx90/local-dream/releases/tag/openpronounce-npu-sm8750-v1). Đây là model riêng tên `openpronounce-fp16-npu`; `openpronounce-fp16` luôn là bản CPU, nên cài được cả hai để so sánh (tab **Phát âm**, nút **So sánh**). Ứng dụng muốn dùng NPU phải gọi đúng tên này. Bản này nhận tối đa 15 giây mỗi lần; dài hơn trả lỗi 413 `audio_too_long`. Âm thanh được chèn im lặng cho đủ 3, 5, 10 hoặc 15 giây rồi cắt kết quả lại, nên số khung trả về không đổi.
 - File NPU đó do `tools/phoneme-npu/convert.py` tạo ra cho đúng phiên bản model và đúng chip này. Khi OpenPronounce có bản mới, hoặc cần cho chip khác, phải biên dịch lại, đăng bản mới, rồi sửa `AudioModels.kt`. App ghim đúng file đã chọn nên bản đang dùng không bị ảnh hưởng.
-- Glosso chạy CPU trên mọi máy.
+- **Glosso** cũng có hai model riêng: `glosso-fp16` (CPU, file fp32 vì ONNX Runtime không nạp được file fp16 trên chip tính được fp16) và `glosso-fp16-npu` (NPU, tải từ [Releases](https://github.com/Huydx90/local-dream/releases/tag/glosso-npu-sm8750-v1), cũng tối đa 15 giây).
 - Kokoro chạy CPU: chưa có bản Kokoro cho NPU Snapdragon. App dùng bản fp32 vì bản int8 chậm hơn khoảng 3 lần.
 - Xóa model sẽ xóa cả hai bản.
 
