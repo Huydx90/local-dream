@@ -29,17 +29,96 @@ index d68c4c1..25af259 100644
    } while (0)
  
  // Read an integer
+diff --git a/sherpa-onnx/csrc/offline-transducer-model-config.cc b/sherpa-onnx/csrc/offline-transducer-model-config.cc
+index ebb8423..8c67211 100644
+--- a/sherpa-onnx/csrc/offline-transducer-model-config.cc
++++ b/sherpa-onnx/csrc/offline-transducer-model-config.cc
+@@ -24,6 +24,12 @@ bool IsQnnTransducerArtifact(const OfflineTransducerModelConfig &config) {
+          !config.qnn_config.context_binary.empty();
+ }
+ 
++bool HasCpuParts(const OfflineTransducerModelConfig &config) {
++  return !config.qnn_config.context_binary.empty() &&
++         EndsWith(config.decoder_filename, ".onnx") &&
++         EndsWith(config.joiner_filename, ".onnx");
++}
++
+ static bool ValidateQnnContextBinaries(const std::string &context_binary,
+                                        std::vector<std::string> &filenames) {
+   filenames.clear();
+@@ -56,6 +62,17 @@ void OfflineTransducerModelConfig::Register(ParseOptions *po) {
+ bool OfflineTransducerModelConfig::Validate() const {
+   bool uses_qnn = IsQnnTransducerArtifact(*this);
+ 
++  if (HasCpuParts(*this)) {
++    for (const auto &name :
++         {qnn_config.context_binary, decoder_filename, joiner_filename}) {
++      if (!FileExists(name)) {
++        SHERPA_ONNX_LOGE("'%s' does not exist", name.c_str());
++        return false;
++      }
++    }
++    return qnn_config.Validate();
++  }
++
+   if (uses_qnn) {
+     std::vector<std::string> context_binaries;
+     if (!ValidateQnnContextBinaries(qnn_config.context_binary,
+diff --git a/sherpa-onnx/csrc/offline-transducer-model-config.h b/sherpa-onnx/csrc/offline-transducer-model-config.h
+index 874c865..77b4663 100644
+--- a/sherpa-onnx/csrc/offline-transducer-model-config.h
++++ b/sherpa-onnx/csrc/offline-transducer-model-config.h
+@@ -33,6 +33,10 @@ struct OfflineTransducerModelConfig {
+ 
+ bool IsQnnTransducerArtifact(const OfflineTransducerModelConfig &config);
+ 
++// Local Dream: whether only the encoder runs on the NPU. The context binary is
++// then that of the encoder alone, and the decoder and joiner are *.onnx.
++bool HasCpuParts(const OfflineTransducerModelConfig &config);
++
+ }  // namespace sherpa_onnx
+ 
+ #endif  // SHERPA_ONNX_CSRC_OFFLINE_TRANSDUCER_MODEL_CONFIG_H_
 diff --git a/sherpa-onnx/csrc/qnn/offline-parakeet-tdt-model-qnn.cc b/sherpa-onnx/csrc/qnn/offline-parakeet-tdt-model-qnn.cc
-index bf706fd..e9f8c2e 100644
+index bf706fd..a325813 100644
 --- a/sherpa-onnx/csrc/qnn/offline-parakeet-tdt-model-qnn.cc
 +++ b/sherpa-onnx/csrc/qnn/offline-parakeet-tdt-model-qnn.cc
-@@ -141,6 +141,13 @@ class OfflineParakeetTdtModelQnn::Impl {
+@@ -25,6 +25,7 @@
+ #include "sherpa-onnx/csrc/macros.h"
+ #include "sherpa-onnx/csrc/math.h"
+ #include "sherpa-onnx/csrc/qnn/macros.h"
++#include "sherpa-onnx/csrc/qnn/parakeet-tdt-cpu-parts.h"
+ #include "sherpa-onnx/csrc/qnn/qnn-backend.h"
+ #include "sherpa-onnx/csrc/qnn/qnn-model.h"
+ #include "sherpa-onnx/csrc/text-utils.h"
+@@ -107,6 +108,9 @@ class OfflineParakeetTdtModelQnn::Impl {
+   std::pair<std::vector<float>, std::vector<std::vector<float>>> RunDecoder(
+       int32_t token, std::vector<std::vector<float>> states) const {
+     std::lock_guard<std::mutex> lock(mutex_);
++    if (cpu_parts_) {
++      return cpu_parts_->RunDecoder(token, std::move(states));
++    }
+     decoder_->SetInputTensorData(decoder_input_y_name_, &token, 1);
+     decoder_->SetInputTensorData(decoder_input_h_name_, states[0].data(),
+                                  static_cast<int32_t>(states[0].size()));
+@@ -133,6 +137,9 @@ class OfflineParakeetTdtModelQnn::Impl {
+   std::vector<float> RunJoiner(const float *encoder_out,
+                                const std::vector<float> &decoder_out) const {
+     std::lock_guard<std::mutex> lock(mutex_);
++    if (cpu_parts_) {
++      return cpu_parts_->RunJoiner(encoder_out, decoder_out);
++    }
+     joiner_->SetInputTensorData(joiner_encoder_input_name_, encoder_out,
+                                 encoder_out_dim_);
+     joiner_->SetInputTensorData(joiner_decoder_input_name_, decoder_out.data(),
+@@ -141,6 +148,14 @@ class OfflineParakeetTdtModelQnn::Impl {
      return joiner_->GetOutputTensorData(joiner_output_name_);
    }
  
 +  void SetWorking(bool on) const {
 +    std::lock_guard<std::mutex> lock(mutex_);
 +    encoder_backend_->SetHtpPerf(on);
++    if (cpu_parts_) return;
 +    decoder_backend_->SetHtpPerf(on);
 +    joiner_backend_->SetHtpPerf(on);
 +  }
@@ -47,7 +126,47 @@ index bf706fd..e9f8c2e 100644
    int32_t SubsamplingFactor() const { return subsampling_factor_; }
    int32_t EncoderDim() const { return encoder_out_dim_; }
    int32_t FeatDim() const { return feat_dim_; }
-@@ -626,6 +633,10 @@ std::vector<float> OfflineParakeetTdtModelQnn::RunJoiner(
+@@ -160,6 +175,22 @@ class OfflineParakeetTdtModelQnn::Impl {
+     ParseContextBinaries();
+     encoder_backend_ = std::make_unique<QnnBackend>(
+         config_.transducer.qnn_config.backend_lib, config_.debug);
++    if (HasCpuParts(config_.transducer)) {
++      InitEncoder();
++      CheckEncoder();
++      cpu_parts_ = std::make_unique<ParakeetTdtCpuParts>(
++          config_.transducer.decoder_filename,
++          config_.transducer.joiner_filename);
++      if (cpu_parts_->EncoderDim() != encoder_out_dim_) {
++        SHERPA_ONNX_LOGE("The joiner takes %d values, the encoder gives %d",
++                         cpu_parts_->EncoderDim(), encoder_out_dim_);
++        SHERPA_ONNX_EXIT(-1);
++      }
++      decoder_out_dim_ = cpu_parts_->DecoderDim();
++      h_size_ = c_size_ = cpu_parts_->StateSize();
++      return;
++    }
++
+     decoder_backend_ = std::make_unique<QnnBackend>(
+         config_.transducer.qnn_config.backend_lib, config_.debug);
+     joiner_backend_ = std::make_unique<QnnBackend>(
+@@ -177,6 +208,7 @@ class OfflineParakeetTdtModelQnn::Impl {
+   void ParseContextBinaries() {
+     SplitStringToVector(config_.transducer.qnn_config.context_binary, ",", true,
+                         &context_binaries_);
++    if (HasCpuParts(config_.transducer)) return;
+     if (!context_binaries_.empty() && context_binaries_.size() != 3) {
+       SHERPA_ONNX_LOGE(
+           "There should be 3 files for offline parakeet TDT context binary. "
+@@ -559,6 +591,8 @@ class OfflineParakeetTdtModelQnn::Impl {
+   }
+ 
+  private:
++  // Local Dream: set if the decoder and the joiner run on the CPU.
++  std::unique_ptr<ParakeetTdtCpuParts> cpu_parts_;
+   mutable std::mutex mutex_;
+ 
+   OfflineModelConfig config_;
+@@ -626,6 +660,10 @@ std::vector<float> OfflineParakeetTdtModelQnn::RunJoiner(
    return impl_->RunJoiner(encoder_out, decoder_out);
  }
  
@@ -91,6 +210,137 @@ index a303892..ecd26bb 100644
      auto features = s->GetFrames();
      auto encoder_out = model_->RunEncoder(std::move(features));
      return GreedySearch(encoder_out);
+diff --git a/sherpa-onnx/csrc/qnn/parakeet-tdt-cpu-parts.h b/sherpa-onnx/csrc/qnn/parakeet-tdt-cpu-parts.h
+new file mode 100644
+index 0000000..0f76bfe
+--- /dev/null
++++ b/sherpa-onnx/csrc/qnn/parakeet-tdt-cpu-parts.h
+@@ -0,0 +1,125 @@
++// sherpa-onnx/csrc/qnn/parakeet-tdt-cpu-parts.h
++//
++// Added by Local Dream.
++
++#ifndef SHERPA_ONNX_CSRC_QNN_PARAKEET_TDT_CPU_PARTS_H_
++#define SHERPA_ONNX_CSRC_QNN_PARAKEET_TDT_CPU_PARTS_H_
++
++#include <array>
++#include <memory>
++#include <string>
++#include <utility>
++#include <vector>
++
++#include "onnxruntime_cxx_api.h"  // NOLINT
++#include "sherpa-onnx/csrc/macros.h"
++#include "sherpa-onnx/csrc/onnx-utils.h"
++#include "sherpa-onnx/csrc/session.h"
++#include "sherpa-onnx/csrc/text-utils.h"
++
++namespace sherpa_onnx {
++
++// The decoder and the joiner of Parakeet TDT, from the ONNX export of the same
++// model. They run once per token. Each run is tiny, but on the NPU each has to
++// wait for its turn, which takes long while an image is being made.
++class ParakeetTdtCpuParts {
++ public:
++  ParakeetTdtCpuParts(const std::string &decoder, const std::string &joiner)
++      : env_(ORT_LOGGING_LEVEL_ERROR),
++        // Too little work in one run to share between threads.
++        sess_opts_(GetSessionOptionsImpl(1, "cpu")),
++        decoder_(env_, SHERPA_ONNX_TO_ORT_PATH(decoder), sess_opts_),
++        joiner_(env_, SHERPA_ONNX_TO_ORT_PATH(joiner), sess_opts_) {
++    GetInputNames(&decoder_, &decoder_in_, &decoder_in_ptr_);
++    GetOutputNames(&decoder_, &decoder_out_, &decoder_out_ptr_);
++    GetInputNames(&joiner_, &joiner_in_, &joiner_in_ptr_);
++    GetOutputNames(&joiner_, &joiner_out_, &joiner_out_ptr_);
++
++    // decoder: targets, target_length, h, c -> outputs, length, h, c
++    // joiner: encoder_outputs, decoder_outputs -> logits
++    if (decoder_in_.size() != 4 || decoder_out_.size() != 4 ||
++        joiner_in_.size() != 2 || joiner_out_.size() != 1) {
++      SHERPA_ONNX_LOGE("Not the decoder and joiner of a parakeet TDT model");
++      SHERPA_ONNX_EXIT(-1);
++    }
++
++    auto state = InputShape(decoder_, 2);
++    auto encoder_out = InputShape(joiner_, 0);
++    auto decoder_out = InputShape(joiner_, 1);
++    if (state.size() != 3 || encoder_out.size() != 3 ||
++        decoder_out.size() != 3 || state[0] <= 0 || state[2] <= 0 ||
++        encoder_out[1] <= 0 || decoder_out[1] <= 0) {
++      SHERPA_ONNX_LOGE("Unexpected shapes of the decoder or the joiner");
++      SHERPA_ONNX_EXIT(-1);
++    }
++    state_shape_ = {state[0], 1, state[2]};
++    encoder_shape_ = {1, encoder_out[1], 1};
++    decoder_shape_ = {1, decoder_out[1], 1};
++  }
++
++  int32_t EncoderDim() const { return encoder_shape_[1]; }
++  int32_t DecoderDim() const { return decoder_shape_[1]; }
++  int32_t StateSize() const { return state_shape_[0] * state_shape_[2]; }
++
++  std::pair<std::vector<float>, std::vector<std::vector<float>>> RunDecoder(
++      int32_t token, std::vector<std::vector<float>> states) {
++    std::array<int64_t, 2> token_shape{1, 1};
++    std::array<int64_t, 1> length_shape{1};
++    int32_t length = 1;
++    std::array<Ort::Value, 4> in{
++        Ort::Value::CreateTensor(memory_, &token, 1, token_shape.data(), 2),
++        Ort::Value::CreateTensor(memory_, &length, 1, length_shape.data(), 1),
++        Tensor(states[0].data(), states[0].size(), state_shape_),
++        Tensor(states[1].data(), states[1].size(), state_shape_)};
++    auto out = decoder_.Run({}, decoder_in_ptr_.data(), in.data(), in.size(),
++                            decoder_out_ptr_.data(), decoder_out_ptr_.size());
++    std::vector<std::vector<float>> next;
++    next.push_back(Copy(out[2]));
++    next.push_back(Copy(out[3]));
++    return {Copy(out[0]), std::move(next)};
++  }
++
++  std::vector<float> RunJoiner(const float *encoder_out,
++                               const std::vector<float> &decoder_out) {
++    // ONNX Runtime does not write to its inputs.
++    std::array<Ort::Value, 2> in{
++        Tensor(const_cast<float *>(encoder_out), encoder_shape_[1],
++               encoder_shape_),
++        Tensor(const_cast<float *>(decoder_out.data()), decoder_out.size(),
++               decoder_shape_)};
++    auto out = joiner_.Run({}, joiner_in_ptr_.data(), in.data(), in.size(),
++                           joiner_out_ptr_.data(), joiner_out_ptr_.size());
++    return Copy(out[0]);
++  }
++
++ private:
++  static std::vector<int64_t> InputShape(const Ort::Session &session,
++                                         size_t i) {
++    return session.GetInputTypeInfo(i).GetTensorTypeAndShapeInfo().GetShape();
++  }
++
++  Ort::Value Tensor(float *p, size_t n,
++                    const std::array<int64_t, 3> &shape) const {
++    return Ort::Value::CreateTensor(memory_, p, n, shape.data(), shape.size());
++  }
++
++  static std::vector<float> Copy(const Ort::Value &v) {
++    const float *p = v.GetTensorData<float>();
++    return {p, p + v.GetTensorTypeAndShapeInfo().GetElementCount()};
++  }
++
++  Ort::Env env_;
++  Ort::SessionOptions sess_opts_;
++  Ort::MemoryInfo memory_ =
++      Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeDefault);
++  Ort::Session decoder_;
++  Ort::Session joiner_;
++  std::vector<std::string> decoder_in_, decoder_out_, joiner_in_, joiner_out_;
++  std::vector<const char *> decoder_in_ptr_, decoder_out_ptr_, joiner_in_ptr_,
++      joiner_out_ptr_;
++  std::array<int64_t, 3> state_shape_{}, encoder_shape_{}, decoder_shape_{};
++};
++
++}  // namespace sherpa_onnx
++
++#endif  // SHERPA_ONNX_CSRC_QNN_PARAKEET_TDT_CPU_PARTS_H_
 diff --git a/sherpa-onnx/csrc/qnn/qnn-backend.cc b/sherpa-onnx/csrc/qnn/qnn-backend.cc
 index b482acf..51001f5 100644
 --- a/sherpa-onnx/csrc/qnn/qnn-backend.cc

@@ -3,11 +3,17 @@ package io.github.xororz.localdream.audio
 enum class AudioModelType(val wireName: String) { ASR("asr"), TTS("tts") }
 
 /** One file of an audio model, as published at [AudioModelSpec.revision]. */
-data class AudioModelFile(val path: String, val size: Long, val sha256: String)
+data class AudioModelFile(
+    val path: String,
+    val size: Long,
+    val sha256: String,
+    // Comes out of the model's archive, not from its repository.
+    val packed: Boolean = false,
+)
 
 /**
- * One archive (tar.bz2) that holds the files of a model under [root], for
- * models that are not published file by file.
+ * One archive (tar.bz2) that holds the packed files of a model under [root],
+ * for what is not published file by file.
  */
 data class AudioModelArchive(val url: String, val size: Long, val sha256: String, val root: String)
 
@@ -41,7 +47,7 @@ data class AudioModelSpec(
     val totalBytes: Long = files.sumOf { it.size }
 
     /** Size of the download. */
-    val downloadBytes: Long = archive?.size ?: totalBytes
+    val downloadBytes: Long = (archive?.size ?: 0) + files.filter { !it.packed }.sumOf { it.size }
 
     /** Folder under `models/audio/`. */
     val folder: String = "${type.wireName}/$id" + if (npu) "-npu" else ""
@@ -79,12 +85,15 @@ object AudioModels {
      * (SM8750). It hears 20 s at a time, as long as the pieces
      * [PcmAudioCodec.split] makes. The checksum of the archive is the
      * published one.
+     *
+     * Only the encoder runs on the NPU. The decoder and the joiner, small but
+     * run for every word, are those of [PARAKEET] and run on the CPU: on the
+     * NPU each run waits for its turn when an image is being made, which took
+     * a transcription from 0.5 s to 12 s on a Galaxy S25 Ultra.
      */
     val PARAKEET_NPU_SM8750 = PARAKEET.copy(
-        format = "QNN context binary",
-        backend = "NPU · Snapdragon 8 Elite (SM8750)",
-        repository = "k2-fsa/sherpa-onnx",
-        revision = "asr-models-qnn-binary-2",
+        format = "QNN context binary + ONNX int8",
+        backend = "NPU + CPU · Snapdragon 8 Elite (SM8750)",
         npu = true,
         archive = AudioModelArchive(
             url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models-qnn-binary-2/" +
@@ -96,10 +105,10 @@ object AudioModels {
         // Not measured on a phone: the size of the files and room to work.
         requiredMemoryBytes = 1000 * MB,
         files = listOf(
-            AudioModelFile("decoder.bin", 14_540_800L, "306a7d9a7593556d8c3bca19641d0a36cc358c5e7f12865baf9a91cc1068b5c8"),
-            AudioModelFile("encoder.bin", 622_264_320L, "fa32d7bd70a7b5fc7efaad43b651590e11d318d7b8f2347b1315e4055eff13ab"),
-            AudioModelFile("joiner.bin", 1_826_816L, "915d20529223ac0c7d4ed46a552dcb5f4a745ccb75b6d58eb503698be6fdb28b"),
-            AudioModelFile("tokens.txt", 9_384L, "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d"),
+            AudioModelFile("decoder.int8.onnx", 7_257_753L, "4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41"),
+            AudioModelFile("joiner.int8.onnx", 1_739_080L, "77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428"),
+            AudioModelFile("encoder.bin", 622_264_320L, "fa32d7bd70a7b5fc7efaad43b651590e11d318d7b8f2347b1315e4055eff13ab", packed = true),
+            AudioModelFile("tokens.txt", 9_384L, "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d", packed = true),
         ),
     )
 

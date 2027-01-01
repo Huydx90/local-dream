@@ -134,17 +134,17 @@ class AudioModelsPageTest {
 
     @Test
     fun offersTheNpuVariantBesideTheCpuOne() {
-        asr = status(AudioModelState.DOWNLOADED).copy(upgrade = AudioModels.PARAKEET_NPU_SM8750)
+        asr = status(AudioModelState.DOWNLOADED).copy(upgrade = AudioModels.PARAKEET_NPU_SM8750, upgradeBytes = 9L shl 20)
         button("Load").assertIsEnabled()
-        button("Get the NPU version (418.1 MB)").performClick()
+        button("Get the NPU version (9.0 MB)").performClick()
         assertEquals(listOf("upgrade"), done)
 
         val npu = AudioModels.PARAKEET_NPU_SM8750
         asr = AudioModelStatus(npu, AudioModelState.DOWNLOADING, downloaded = false, downloadedBytes = 100L shl 20)
-        compose.onNodeWithText("100.0 MB of 418.1 MB").assertIsDisplayed()
+        compose.onNodeWithText("100.0 MB of 426.7 MB").assertIsDisplayed()
         asr = asr.copy(downloadedBytes = npu.downloadBytes)
         compose.onNodeWithText("Unpacking…").assertIsDisplayed()
         asr = AudioModelStatus(npu, AudioModelState.LOADED, downloaded = true)
-        compose.onNodeWithText("NPU · Snapdragon 8 Elite (SM8750)").assertIsDisplayed()
+        compose.onNodeWithText("NPU + CPU · Snapdragon 8 Elite (SM8750)").assertIsDisplayed()
     }
 }

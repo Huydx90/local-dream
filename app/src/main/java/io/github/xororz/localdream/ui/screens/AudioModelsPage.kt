@@ -275,9 +275,9 @@ private fun Actions(status: AudioModelStatus, actions: AudioModelActions) {
                     Text(stringResource(R.string.audio_unload))
                 }
         }
-        status.upgrade?.takeIf { status.canUpgrade }?.let { better ->
+        if (status.canUpgrade) {
             OutlinedButton(onClick = actions.onUpgrade) {
-                Text(stringResource(R.string.audio_get_npu, megabytes(better.downloadBytes)))
+                Text(stringResource(R.string.audio_get_npu, megabytes(status.upgradeBytes)))
             }
         }
         if (status.downloaded) {

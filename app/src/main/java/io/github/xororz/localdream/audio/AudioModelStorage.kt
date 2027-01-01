@@ -25,8 +25,9 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
  * locations.
  *
  * A download is collected in a staging directory, each file checked against
- * its published size and SHA-256, and only a complete set is renamed into
- * place. A model directory is therefore either whole or not there.
+ * its published size and SHA-256, and only a complete set is moved into place.
+ * Files that an earlier version of the app put there and that are still the
+ * same are kept, and only the others are downloaded.
  */
 class AudioModelStorage(
     private val client: OkHttpClient,
@@ -47,6 +48,16 @@ class AudioModelStorage(
         return spec.files.all { File(dir, it.path).length() == it.size }
     }
 
+    private fun isThere(spec: AudioModelSpec, file: AudioModelFile) = File(directory(spec), file.path).length() == file.size ||
+        File(staging(spec), file.path).length() == file.size
+
+    /** How much of [spec] is still to be downloaded, not counting unfinished files. */
+    fun remainingBytes(spec: AudioModelSpec): Long {
+        val (packed, single) = spec.files.filter { !isThere(spec, it) }.partition { it.packed }
+        val archive = spec.archive?.takeIf { packed.isNotEmpty() && File(staging(spec), ARCHIVE).length() != it.size }
+        return single.sumOf { it.size } + (archive?.size ?: 0)
+    }
+
     /**
      * Downloads [spec], reporting the bytes done so far, of
      * [AudioModelSpec.downloadBytes]; an archive is still to be unpacked when
@@ -58,17 +69,13 @@ class AudioModelStorage(
         val staging = staging(spec)
         if (!staging.isDirectory && !staging.mkdirs()) throw IOException("Cannot write to the model storage")
         // Files get their final name only after their checksum matched.
-        val (finished, missing) = spec.files.partition { File(staging, it.path).length() == it.size }
-        val archive = spec.archive
-        val downloads = if (archive == null) {
-            missing.map { it to { base: String -> spec.url(base, it) } }
-        } else {
-            listOf(AudioModelFile(ARCHIVE, archive.size, archive.sha256))
-                .filter { missing.isNotEmpty() && File(staging, ARCHIVE).length() != it.size }
-                .map { it to { _: String -> archive.url } }
-        }
-        val needed = downloads.sumOf { (file, _) -> file.size - part(staging, file).length() } +
-            if (archive == null) 0L else missing.sumOf { it.size }
+        val (packed, single) = spec.files.filter { !isThere(spec, it) }.partition { it.packed }
+        val archive = spec.archive?.takeIf { packed.isNotEmpty() }
+        val downloads = single.map { it to { base: String -> spec.url(base, it) } } +
+            listOfNotNull(archive)
+                .map { AudioModelFile(ARCHIVE, it.size, it.sha256) to { _: String -> it.url } }
+                .filter { (file, _) -> File(staging, ARCHIVE).length() != file.size }
+        val needed = downloads.sumOf { (file, _) -> file.size - part(staging, file).length() } + packed.sumOf { it.size }
         val free = freeSpace(staging)
         if (free < needed + SPACE_MARGIN) {
             throw IOException("Not enough space: needs ${(needed + SPACE_MARGIN) shr 20} MB, ${free shr 20} MB free")
@@ -85,22 +92,30 @@ class AudioModelStorage(
             if (archive != null) {
                 // Also said when the archive was already there.
                 onProgress(spec.downloadBytes)
-                unpack(File(staging, ARCHIVE), archive.root, missing, staging)
+                unpack(File(staging, ARCHIVE), archive.root, packed, staging)
                 File(staging, ARCHIVE).delete()
             }
             currentCoroutineContext().ensureActive()
-            install(staging, directory(spec))
+            install(staging, directory(spec), spec.files.map { it.path })
         } catch (e: CancellationException) {
             staging.deleteRecursively()
             throw e
         }
     }
 
-    private fun install(staging: File, target: File) {
-        // Incomplete, or download() would have returned at once.
-        if (target.exists() && !target.deleteRecursively()) throw IOException("Cannot replace the incomplete model")
-        target.parentFile?.mkdirs()
-        if (!staging.renameTo(target)) throw IOException("Cannot install the model")
+    private fun install(staging: File, target: File, paths: List<String>) {
+        for (path in paths) {
+            val from = File(staging, path)
+            if (!from.exists()) continue
+            val to = File(target, path)
+            to.parentFile?.mkdirs()
+            if (to.exists() && !to.delete()) throw IOException("Cannot replace $path")
+            if (!from.renameTo(to)) throw IOException("Cannot install the model")
+        }
+        // What another version of the model needed.
+        val wanted = paths.map { File(target, it) }.toSet()
+        target.walkTopDown().filter { it.isFile && it !in wanted }.toList().forEach { it.delete() }
+        staging.deleteRecursively()
     }
 
     private fun part(staging: File, file: AudioModelFile) = File(staging, file.path + PART_SUFFIX)

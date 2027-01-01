@@ -46,6 +46,8 @@ data class AudioModelStatus(
     val error: String? = null,
     // A better variant that could be downloaded beside [spec].
     val upgrade: AudioModelSpec? = null,
+    // What the download of [upgrade] would take.
+    val upgradeBytes: Long = upgrade?.downloadBytes ?: 0L,
 ) {
     val loaded: Boolean get() = state == AudioModelState.LOADED
     val canDownload: Boolean
@@ -187,11 +189,13 @@ class AudioRuntimeRegistry(
         private fun onDisk(): AudioModelStatus {
             val usable = usable()
             val have = usable.firstOrNull { storage.isDownloaded(it) }
+            val upgrade = usable.first().takeIf { have != null && it != have }
             return AudioModelStatus(
                 have ?: usable.first(),
                 if (have != null) AudioModelState.DOWNLOADED else AudioModelState.NOT_DOWNLOADED,
                 downloaded = have != null,
-                upgrade = usable.first().takeIf { have != null && it != have },
+                upgrade = upgrade,
+                upgradeBytes = upgrade?.let { storage.remainingBytes(it) } ?: 0L,
             )
         }
 

@@ -38,7 +38,7 @@ internal val FAKE_TTS = fakeSpec(AudioModels.KOKORO)
 internal val ARCHIVE_BYTES = tarBz2(CONTENTS.mapKeys { "root/${it.key}" } + mapOf("../evil" to "x".toByteArray()))
 internal val FAKE_NPU = fakeSpec(AudioModels.PARAKEET_NPU_SM8750).let { spec ->
     val file = fakeFile("a", ARCHIVE_BYTES)
-    spec.copy(archive = AudioModelArchive("set by the test", file.size, file.sha256, "root"))
+    spec.copy(files = spec.files.map { it.copy(packed = true) }, archive = AudioModelArchive("set by the test", file.size, file.sha256, "root"))
 }
 
 internal fun tarBz2(entries: Map<String, ByteArray>): ByteArray {

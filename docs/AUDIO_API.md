@@ -125,10 +125,10 @@ curl http://<IP>:8082/tts/synthesize -d '{"text":"Hello there."}' -o out.wav
 
 ## 5. NPU trên Galaxy S25 Ultra (Snapdragon 8 Elite, SM8750)
 
-- Trên chip này app ưu tiên tải và dùng bản **Parakeet v2 cho NPU** (tải 418 MB, chiếm 609 MB sau khi giải nén). Máy khác dùng bản CPU như trước. API không đổi: tên model vẫn là `parakeet`.
+- Trên chip này app ưu tiên tải và dùng bản **Parakeet v2 cho NPU** (tải 427 MB, chiếm 602 MB sau khi giải nén). Máy khác dùng bản CPU như trước. API không đổi: tên model vẫn là `parakeet`.
 - Đã có bản CPU thì app vẫn dùng được ngay; tab Audio Model có thêm nút tải bản NPU. `POST /models/parakeet/download` không tự tải thêm bản NPU trong trường hợp này.
 - NPU không khởi động được thì app dùng bản CPU nếu đã tải, chưa tải thì báo để tải. Nếu driver làm app dừng đột ngột 2 lần khi nạp, app ngừng thử NPU cho tới lần cập nhật sau.
-- Tạo ảnh cũng dùng NPU, nên hai việc chạy cùng lúc có thể làm nhau chậm lại.
+- Chỉ phần nặng nhất (encoder) chạy NPU; hai phần nhỏ chạy theo từng chữ (decoder, joiner) chạy CPU, để không phải chờ NPU nhiều lần khi đang tạo ảnh. Hai việc chạy cùng lúc vẫn có thể làm nhau chậm lại đôi chút.
 - Kokoro chạy CPU: chưa có bản Kokoro cho NPU Snapdragon.
 - Xóa model sẽ xóa cả hai bản.
 

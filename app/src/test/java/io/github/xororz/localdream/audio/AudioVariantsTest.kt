@@ -139,6 +139,11 @@ class AudioVariantsTest {
         assertEquals(AudioModels.PARAKEET.version, spec.version)
         assertTrue(spec.files.all { it.sha256.length == 64 })
         assertTrue(spec.archive!!.root.endsWith("-20s-transducer"))
+        // The small parts are the very files of the CPU variant.
+        assertEquals(
+            AudioModels.PARAKEET.files.filter { "encoder" !in it.path && it.path != "tokens.txt" },
+            spec.files.filter { !it.packed },
+        )
         assertEquals(listOf(AudioModels.PARAKEET, AudioModels.KOKORO), AudioModels.forDevice(npu = false))
     }
 }

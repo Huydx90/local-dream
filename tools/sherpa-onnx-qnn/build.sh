@@ -11,8 +11,8 @@
 # espeak-ng any more, which Kokoro needs for words its lexicon lacks.
 #
 # local-dream.patch: errors become exceptions instead of ending the app, the
-# model file is mapped instead of read twice, and the NPU runs at its highest
-# clocks only while it works.
+# model file is mapped instead of read twice, the NPU runs at its highest clocks
+# only while it works, and the decoder and joiner of Parakeet can run on the CPU.
 set -euo pipefail
 
 VERSION=1.13.8

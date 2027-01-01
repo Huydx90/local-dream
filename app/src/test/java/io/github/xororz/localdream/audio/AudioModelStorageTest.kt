@@ -213,7 +213,7 @@ class AudioModelStorageTest {
 
     @Test
     fun refusesAnArchiveThatLacksAFileOrHoldsAnotherVersion() = runBlocking {
-        val lacks = npu().let { it.copy(files = it.files + fakeFile("more.bin", ByteArray(3))) }
+        val lacks = npu().let { it.copy(files = it.files + fakeFile("more.bin", ByteArray(3)).copy(packed = true)) }
         val other = npu().let { it.copy(files = it.files.drop(1) + it.files[0].copy(sha256 = "0".repeat(64))) }
         for (spec in listOf(lacks, other)) {
             val registry = fakeRegistry(models, specs = listOf(spec, FAKE_ASR, FAKE_TTS))
@@ -222,5 +222,38 @@ class AudioModelStorageTest {
             assertFalse(File(models, "audio/asr/parakeet-npu").exists())
             registry.delete("parakeet")
         }
+    }
+
+    @Test
+    fun fetchesOnlyWhatChangedSinceAnEarlierVersion() = runBlocking {
+        // "model.onnx" is as before, "data/dict" comes from the repository now and "old.bin" is not needed any more.
+        val spec = npu().let { spec -> spec.copy(files = spec.files.map { it.copy(packed = it.path == "model.onnx") }) }
+        val dir = File(models, "audio/asr/parakeet-npu").apply { mkdirs() }
+        File(dir, "model.onnx").writeBytes(CONTENTS.getValue("model.onnx"))
+        File(dir, "old.bin").writeText("old")
+        installFiles(models, FAKE_ASR)
+
+        val registry = fakeRegistry(models, server.url("/").toString(), specs = listOf(spec, FAKE_ASR, FAKE_TTS))
+        val before = registry.status("parakeet").value
+        assertFalse(before.spec.npu)
+        assertEquals(CONTENTS.getValue("data/dict").size.toLong(), before.upgradeBytes)
+        registry.download("parakeet", upgrade = true)
+        assertTrue(registry.awaitState("parakeet", AudioModelState.DOWNLOADED).spec.npu)
+        assertEquals(1, server.requestCount)
+        assertEquals(setOf("model.onnx", "dict"), dir.walkTopDown().filter { it.isFile }.map { it.name }.toSet())
+    }
+
+    @Test
+    fun cancellingAnUpdateKeepsTheFilesThatWereThere() = runBlocking {
+        val spec = npu().let { spec -> spec.copy(files = spec.files.map { it.copy(packed = it.path == "model.onnx") }) }
+        val model = File(models, "audio/asr/parakeet-npu/model.onnx").apply { parentFile!!.mkdirs() }
+        model.writeBytes(CONTENTS.getValue("model.onnx"))
+        files.answer = { MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE) }
+        val registry = fakeRegistry(models, server.url("/").toString(), specs = listOf(spec, FAKE_ASR, FAKE_TTS))
+        registry.download("parakeet")
+        assertTrue(server.takeRequest(5, TimeUnit.SECONDS) != null)
+        registry.cancelDownload("parakeet")
+        registry.awaitState("parakeet", AudioModelState.NOT_DOWNLOADED)
+        assertTrue(model.exists())
     }
 }

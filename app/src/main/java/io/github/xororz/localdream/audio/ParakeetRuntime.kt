@@ -9,8 +9,8 @@ import com.k2fsa.sherpa.onnx.QnnConfig
 import java.io.File
 
 /**
- * Speech to text with Parakeet TDT on sherpa-onnx: on the CPU, or on the NPU if
- * the model is one compiled for it.
+ * Speech to text with Parakeet TDT on sherpa-onnx: on the CPU, or with the
+ * encoder on the NPU if the model is one compiled for it.
  */
 class ParakeetRuntime(
     private val threads: Int = audioThreads(),
@@ -48,11 +48,12 @@ class ParakeetRuntime(
             create(
                 modelDir,
                 OfflineTransducerModelConfig(
+                    decoder = File(modelDir, "decoder.int8.onnx").path,
+                    joiner = File(modelDir, "joiner.int8.onnx").path,
                     qnnConfig = QnnConfig(
                         backendLib = File(libraryDir, AudioNpu.BACKEND_LIB).path,
                         systemLib = File(libraryDir, AudioNpu.SYSTEM_LIB).path,
-                        contextBinary = listOf("encoder.bin", "decoder.bin", "joiner.bin")
-                            .joinToString(",") { File(modelDir, it).path },
+                        contextBinary = File(modelDir, "encoder.bin").path,
                     ),
                 ),
                 provider = "qnn",
