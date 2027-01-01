@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
-<title>Local Dream: kiểm tra API</title>
+<title>Local Dream</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0d1416);--ink:light-dark(#14161a,#e8eeee);--soft:light-dark(#566063,#9fb0b2);--line:light-dark(#cfd8d9,#2b393c);--field:light-dark(#fff,#142023);--teal:light-dark(#0b5d63,#5cc3c9);--on:light-dark(#fff,#0d1416);--stage:light-dark(#e4eeee,#132326);--bad:light-dark(#b3261e,#ff9d94)}
 *{box-sizing:border-box;min-width:0}
@@ -57,16 +57,21 @@ tbody th{padding-top:16px;color:var(--soft)}
 .pass{color:var(--teal)}.fail{color:var(--bad)}.skip,.run{color:var(--soft)}
 video,audio{max-width:100%;width:100%}video{max-height:72vh}
 .bad{color:var(--bad)}
+#manageOn,#lists{display:grid;gap:20px}#manageOn p{margin:0}#manage a{color:var(--teal)}
+#onlyHave{width:20px;height:20px;min-height:0;accent-color:var(--teal)}
+.item{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding-block:10px;border-top:1px solid var(--line)}
+.item>div:first-child{flex:1 1 260px}.item p{margin:0}.item progress{margin-top:6px}
 @media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}#frame{min-height:240px}}
 </style>
 </head>
 <body>
 <header>
-  <div><h1>Local Dream API test</h1><p id="link" role="status">Chưa kết nối. Bật Host Mode trong app rồi nhập IP điện thoại.</p></div>
+  <div><h1>Local Dream</h1><p id="link" role="status">Chưa kết nối. Bật Device link ở màn hình chính của app rồi nhập IP điện thoại.</p></div>
   <form id="conn"><label>IP điện thoại<input id="ip" placeholder="192.168.1.50" autocomplete="off" spellcheck="false" required></label><button id="connect">Kết nối</button></form>
 </header>
 <nav role="tablist" aria-label="Phần kiểm tra">
   <button role="tab" id="t-auto" aria-controls="auto" aria-selected="true">Kiểm tra tất cả</button>
+  <button role="tab" id="t-manage" aria-controls="manage" aria-selected="false">Model</button>
   <button role="tab" id="t-create" aria-controls="create" aria-selected="false">Ảnh và video</button>
   <button role="tab" id="t-upscale" aria-controls="upscale" aria-selected="false">Phóng to</button>
   <button role="tab" id="t-audio" aria-controls="audio" aria-selected="false">Âm thanh</button>
@@ -84,6 +89,15 @@ video,audio{max-width:100%;width:100%}video{max-height:72vh}
   <div class="acts"><button class="main" id="runAll">Chạy tất cả</button><button id="runSpeed">Chỉ đo tốc độ</button><button id="stopAll" hidden>Dừng</button><button id="report" hidden>Sao chép báo cáo</button></div>
   <p id="summary" role="status"></p>
   <table id="results" hidden><thead><tr><th>Kết quả</th><th>Mục</th><th>Thời gian</th><th>Chi tiết</th></tr></thead><tbody></tbody></table>
+</div>
+<div class="view" id="manage" role="tabpanel" aria-labelledby="t-manage" hidden>
+  <p id="manageOff">Phần quản lý model chỉ mở được từ chính điện thoại. Hãy bật Device link rồi mở <a id="manageLink">địa chỉ hiện trong app</a>.</p>
+  <div id="manageOn" hidden>
+    <div class="acts"><label class="inline"><input type="checkbox" id="onlyHave">Chỉ hiện model đã tải</label><button id="manageRefresh">Làm mới</button></div>
+    <p class="hint" id="space"></p>
+    <p id="manageMsg" role="status"></p>
+    <div id="lists"></div>
+  </div>
 </div>
 <main id="create" role="tabpanel" aria-labelledby="t-create" hidden>
 <form id="form">
@@ -167,14 +181,28 @@ let host = "", models = [], job = null, current = null;
 
 $("sched").append(...["dpm", "dpm_karras", "dpm_sde", "dpm_sde_karras", "euler", "euler_karras", "euler_a", "euler_a_karras", "lcm"].map(s => new Option(s)));
 $("ar").append(...["1:1", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9"].map(s => new Option(s)));
-$("ip").value = localStorage.getItem("ld-ip") || "";
+// Opened from the phone itself, rather than as a file, the page knows the address.
+const served = location.protocol === "http:" && location.port === "8808";
+$("ip").value = served ? location.hostname : localStorage.getItem("ld-ip") || "";
+$("conn").hidden = served;
 for (const tab of document.querySelectorAll("[role=tab]")) tab.onclick = () => {
   for (const other of document.querySelectorAll("[role=tab]")) {
     other.setAttribute("aria-selected", other === tab);
     $(other.getAttribute("aria-controls")).hidden = other !== tab;
   }
+  if (tab.id === "t-manage") openManage();
 };
 
+// The clipboard of the page is open to https only, which the phone is not.
+async function copyText(text) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text);
+  const box = document.createElement("textarea");
+  box.value = text; box.style.position = "fixed"; box.style.opacity = 0;
+  document.body.append(box); box.select();
+  const done = document.execCommand("copy");
+  box.remove();
+  if (!done) throw new Error("copy");
+}
 function log(text) {
   $("log").textContent += `${new Date().toLocaleTimeString()}  ${text}\n`;
   $("log").scrollTop = $("log").scrollHeight;
@@ -200,7 +228,7 @@ async function control(path, body, signal) {
   } catch (error) {
     if (signal?.aborted) throw error;
     log(`${path}  không kết nối được`);
-    throw new Error("Không gọi được cổng 8808. Kiểm tra IP, host mode, Wi-Fi và quyền truy cập mạng nội bộ của trình duyệt.");
+    throw new Error("Không gọi được cổng 8808. Kiểm tra IP, Device link, Wi-Fi và quyền truy cập mạng nội bộ của trình duyệt.");
   }
   const json = await response.json();
   if (path !== "/status") log(`${body ? "POST" : "GET"} ${path}  ${response.status}`);
@@ -223,16 +251,13 @@ async function openHost() {
     models = catalog.models;
     localStorage.setItem("ld-ip", host);
     $("link").textContent = `Đã kết nối ${info.device}, phiên bản ${info.version}, ${models.length} model`;
-    $("model").replaceChildren(...models.map(m => new Option(m.name + (VIDEO.test(m.dit_kind) ? " (video)" : ""), m.id)));
-    $("autoModel").replaceChildren(...[...$("model").options].map(o => o.cloneNode(true)));
-    $("upscaler").replaceChildren(...(catalog.upscalers.length ? catalog.upscalers.map(u => new Option(u.id, u.path)) : [new Option("Chưa cài bộ phóng to nào", "")]));
-    $("upscaler").disabled = $("upGo").disabled = !catalog.upscalers.length;
+    listCatalog();
     const status = await control("/status");
     const first = models.find(m => m.id === status.serving_model_id) || models.find(m => !VIDEO.test(m.dit_kind)) || models[0];
     $("model").disabled = $("autoModel").disabled = $("go").disabled = $("count").disabled = !first;
     $("stop").disabled = false;
     if (first) { $("model").value = $("autoModel").value = first.id; pick(); say(""); }
-    else say("Điện thoại chưa có model tạo ảnh nào. Hãy tải một model trong app.", true);
+    else say("Điện thoại chưa có model tạo ảnh nào. Hãy tải một model ở tab Model hoặc trong app.", true);
   } catch (error) {
     $("link").textContent = "Chưa kết nối.";
     $("model").disabled = $("autoModel").disabled = $("go").disabled = $("stop").disabled = $("count").disabled = $("upGo").disabled = true;
@@ -244,6 +269,24 @@ async function openHost() {
   $("summary").textContent = "";
   $("connect").disabled = false;
   await refreshAudio();
+}
+
+function listCatalog() {
+  $("model").replaceChildren(...models.map(m => new Option(m.name + (VIDEO.test(m.dit_kind) ? " (video)" : ""), m.id)));
+  $("autoModel").replaceChildren(...[...$("model").options].map(o => o.cloneNode(true)));
+  $("upscaler").replaceChildren(...(catalog.upscalers.length ? catalog.upscalers.map(u => new Option(u.id, u.path)) : [new Option("Chưa cài bộ phóng to nào", "")]));
+  $("upscaler").disabled = $("upGo").disabled = !catalog.upscalers.length;
+}
+// After a model came or went: new lists, but what was chosen and typed stays.
+async function refreshCatalog() {
+  if (!connected || job || testing) return;
+  catalog = await control("/models");
+  models = catalog.models;
+  const chosen = ["model", "autoModel"].map(id => $(id).value);
+  listCatalog();
+  ["model", "autoModel"].forEach((id, i) => { if (models.some(m => m.id === chosen[i])) $(id).value = chosen[i]; });
+  $("model").disabled = $("autoModel").disabled = $("go").disabled = $("count").disabled = !models.length;
+  if (models.length && $("model").value !== chosen[0]) pick();
 }
 
 const model = () => models.find(m => m.id === $("model").value);
@@ -276,6 +319,146 @@ function pick() {
   $("note").hidden = !m.description;
 }
 $("model").onchange = pick;
+
+// Model management. Open only to the page that the phone serves itself.
+const REFUSED = {
+  download_running: "Đang tải một model khác. Mỗi lần chỉ tải được một model ảnh hoặc bộ phóng to.",
+  downloaded: "Model này đã có trên máy.", unsupported: "Máy này không chạy được model này.",
+  in_use: "Model đang chạy. Hãy dừng model trước khi xóa.", model_busy: "Model đang được dùng. Hãy gỡ model trước khi xóa.",
+  moving: "App đang chuyển thư mục model. Hãy thử lại sau.", not_found: "Không có model này.",
+};
+const AUDIO_STATE = { not_downloaded: "chưa tải", downloading: "đang tải", downloaded: "đã tải", loading: "đang nạp", loaded: "đã nạp", unloading: "đang gỡ", error: "lỗi" };
+const mb = bytes => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
+let store = null, storeTimer = 0;
+const manageSay = (text, bad) => report("manageMsg", text, bad);
+async function manage(action, body) {
+  let response;
+  try {
+    response = await fetch(`/manage/${action}`, {
+      method: body ? "POST" : "GET", body: body && JSON.stringify(body),
+      headers: body ? { "Content-Type": "application/json" } : {}, signal: AbortSignal.timeout(60000),
+    });
+  } catch { throw new Error("Không gọi được điện thoại. Kiểm tra Device link còn bật và Wi-Fi."); }
+  const json = await response.json();
+  if (body) log(`POST /manage/${action} ${body.id}  ${response.status}`);
+  if (!response.ok) throw new Error(REFUSED[json.code] || json.error);
+  return json;
+}
+async function openManage() {
+  $("manageOff").hidden = served; $("manageOn").hidden = !served;
+  if (host) $("manageLink").href = `http://${host}:8808/`;
+  if (served) await loadStore();
+}
+async function loadStore() {
+  $("manageRefresh").disabled = true;
+  try { store = await manage("models"); showStore(); }
+  catch (error) { manageSay(error.message, true); }
+  $("manageRefresh").disabled = false;
+  watchStore();
+}
+const fetching = s => /^(downloading|extracting)$/.test(s.download?.state);
+// Looks again while the tab is open: often while something is going on.
+function watchStore() {
+  clearTimeout(storeTimer);
+  const moving = store && (fetching(store) || store.audio.some(a => /ing$/.test(a.state)));
+  storeTimer = setTimeout(async () => {
+    if (document.hidden || $("manage").hidden) return watchStore();
+    try { await takeStatus(await manage("status")); }
+    catch (error) { manageSay(error.message, true); }
+    watchStore();
+  }, moving ? 1000 : 5000);
+}
+// A status holds all but the lists; those are read again when one has changed.
+async function takeStatus(now) {
+  const before = store;
+  if (!before) return loadStore();
+  store = { ...before, ...now };
+  const last = now.download;
+  if (last?.state === "error" && before.download?.state !== "error") manageSay(`Tải không thành công: ${last.message}`, true);
+  if (fetching(before) && !fetching(now)) {
+    if (last?.state === "done") manageSay("Đã tải xong.");
+    store = await manage("models");
+    await refreshCatalog();
+  }
+  const audioChanged = before.audio.some((a, i) => a.state !== now.audio[i]?.state);
+  showStore();
+  if (audioChanged && connected && !testing) await refreshAudio();
+}
+function change(action, body, done) {
+  return async event => {
+    event.target.disabled = true;
+    manageSay("Đang gửi…");
+    try {
+      const now = await (action === "stop" ? control("/stop", {}).then(() => wait(1500)).then(() => manage("status")) : manage(action, body));
+      manageSay(done);
+      if (action === "delete") { store = await manage("models"); showStore(); await refreshCatalog(); if (connected && !testing) await refreshAudio(); }
+      else await takeStatus(now);
+    } catch (error) { manageSay(error.message, true); event.target.disabled = false; }
+    watchStore();
+  };
+}
+function item(m, kind) {
+  // The same model often comes once for the NPU and once for the CPU.
+  const name = /^(npu|cpu)$/.test(m.group) && !m.custom ? `${m.name} (${m.group.toUpperCase()})` : m.name;
+  const row = document.createElement("div"), text = document.createElement("div"), acts = document.createElement("div");
+  const line = (words, cls) => { const p = document.createElement("p"); p.textContent = words; p.className = cls; text.append(p); };
+  const button = (label, run, cls = "") => { const b = document.createElement("button"); b.textContent = label; b.className = cls; b.onclick = run; b.setAttribute("aria-label", `${label} ${name}`); acts.append(b); };
+  const bar = (have, all) => { const p = document.createElement("progress"); if (all) { p.max = all; p.value = have; } p.setAttribute("aria-label", `Tiến độ tải ${m.name}`); text.append(p); };
+  const ask = () => confirm(`Xóa ${name} khỏi điện thoại?${kind === "image" ? " Ảnh đã tạo được giữ lại." : ""}${m.custom ? " Model này do bạn tự thêm, app không tải lại được." : ""}`);
+  const remove = event => { if (ask()) change("delete", { kind, id: m.id }, `Đã xóa ${name}.`)(event); };
+  row.className = "item"; acts.className = "acts";
+  line(m.name, ""); text.firstChild.style.fontWeight = 600;
+  const body = { kind, id: m.id };
+  if (kind === "audio") {
+    const busy = /ing$/.test(m.state);
+    line([m.description, mb(m.size_bytes), AUDIO_STATE[m.state]].join(" · "), "hint");
+    if (m.error) line(m.error, "bad");
+    if (m.state === "downloading") {
+      bar(m.downloaded_bytes, m.download_bytes);
+      line(`${mb(m.downloaded_bytes)} / ${mb(m.download_bytes)}`, "hint");
+      button("Hủy tải", change("cancel", body, "Đã hủy tải."));
+    } else if (!busy) {
+      if (!m.downloaded) button("Tải", change("download", body, `Đang tải ${m.name}.`), "main");
+      else if (m.loaded) button("Gỡ khỏi bộ nhớ", change("unload", body, `Đang gỡ ${m.name}.`));
+      else button("Nạp", change("load", body, `Đang nạp ${m.name}.`), "main");
+      if (m.upgrade_bytes > 0 && !m.loaded) button(`Nâng cấp (${mb(m.upgrade_bytes)})`, change("download", { ...body, upgrade: true }, `Đang nâng cấp ${m.name}.`));
+      if (m.downloaded && !m.loaded) button("Xóa", remove);
+    }
+  } else {
+    const now = store.download?.id === m.id ? store.download : null, running = store.serving === m.id;
+    line([m.size, running ? "đang chạy" : m.downloaded ? "đã tải" : "chưa tải"].filter(Boolean).join(" · "), "hint");
+    if (m.description) line(m.description, "hint");
+    if (now && fetching(store)) {
+      bar(now.downloaded, now.total);
+      line(now.state === "extracting" ? "Đang giải nén…" : now.total ? `${mb(now.downloaded)} / ${mb(now.total)}` : "Đang chuẩn bị…", "hint");
+      button("Hủy tải", change("cancel", body, "Đã hủy tải."));
+    } else if (running) button("Dừng", change("stop", body, "Đã dừng model."));
+    else if (m.downloaded) button("Xóa", remove);
+    else if (m.supported === false) line("Máy này không chạy được model này.", "hint");
+    else { button("Tải", change("download", body, `Đang tải ${name}.`), "main"); acts.lastChild.disabled = fetching(store); }
+  }
+  row.append(text, acts);
+  return row;
+}
+function showStore() {
+  const groups = [["Ảnh và video trên NPU (DiT)", "image", m => m.group === "dit"], ["Ảnh trên NPU", "image", m => m.group === "npu"], ["Ảnh trên CPU và GPU", "image", m => m.group === "cpu"], ["Phóng to ảnh", "upscaler", () => true], ["Âm thanh", "audio", () => true]];
+  const shown = m => !$("onlyHave").checked || m.downloaded || m.state === "downloading" || (fetching(store) && store.download.id === m.id);
+  const focus = document.activeElement?.closest("#lists") && document.activeElement.getAttribute("aria-label");
+  $("space").textContent = `Còn trống ${mb(store.free_bytes)} trên điện thoại.`;
+  $("lists").replaceChildren(...groups.flatMap(([title, kind, mine]) => {
+    const list = store[kind].filter(mine).filter(shown);
+    if (!list.length) return [];
+    const section = document.createElement("section"), h = document.createElement("h2");
+    h.textContent = title;
+    section.append(h, ...list.map(m => item(m, kind)));
+    return [section];
+  }));
+  if (!$("lists").children.length) $("lists").textContent = "Chưa có model nào được tải.";
+  // The list was drawn anew; whoever goes by keyboard stays where they were.
+  if (focus) [...$("lists").querySelectorAll("button")].find(b => b.getAttribute("aria-label") === focus)?.focus();
+}
+$("manageRefresh").onclick = async () => { manageSay(""); await loadStore(); };
+$("onlyHave").onchange = () => { if (store) showStore(); };
 
 function size() {
   if (fixed(model())) return [1024, 1024];
@@ -471,7 +654,7 @@ $("cancel").onclick = () => job?.abort();
 $("stop").onclick = async () => { try { await control("/stop", {}); say("Đã gửi lệnh dừng model."); } catch (error) { say(error.message, true); } };
 $("keep").onclick = () => { $("seed").value = current.seed; say(`Đã giữ seed ${current.seed}.`); };
 $("reuse").onclick = async () => { files.image = await toBase64(current.blob); original = current.blob; $("image").value = ""; $("image").closest("details").open = true; say("Ảnh này sẽ là ảnh gốc cho lần tạo tiếp theo."); };
-$("copy").onclick = async () => { try { await navigator.clipboard.writeText($("curl").textContent); say("Đã sao chép lệnh."); } catch { say("Trình duyệt chặn sao chép. Hãy bôi đen lệnh để chép.", true); } };
+$("copy").onclick = async () => { try { await copyText($("curl").textContent); say("Đã sao chép lệnh."); } catch { say("Trình duyệt chặn sao chép. Hãy bôi đen lệnh để chép.", true); } };
 
 // ---- Upscale ----
 function report(id, text, bad = false) { $(id).textContent = text; $(id).className = bad ? "bad" : ""; }
@@ -539,7 +722,7 @@ async function audio(path, options = {}) {
   catch (error) {
     if (options.signal?.aborted) throw error;
     log(`8082 ${path}  không kết nối được`);
-    throw Object.assign(new Error("Không gọi được cổng 8082. Cần app bản v77 trở lên và Host Mode đang bật."), { network: true });
+    throw Object.assign(new Error("Không gọi được cổng 8082. Cần app bản v77 trở lên và Device link đang bật."), { network: true });
   }
   if (path !== "/models") log(`8082 ${options.method || "GET"} ${path}  ${response.status}`);
   if (response.ok) return response;
@@ -999,7 +1182,7 @@ $("runSpeed").onclick = () => runTests([testSpeed]);
 $("stopAll").onclick = () => testing?.abort();
 $("report").onclick = async () => {
   const text = [$("link").textContent, $("summary").textContent, ...rows.map(r => r.heading ? `\n${r.heading}` : `[${LABEL[r.state]}] ${r.name}${r.seconds === undefined ? "" : ` (${r.seconds.toFixed(1)} s)`}${r.detail ? `: ${r.detail}` : ""}`)].join("\n");
-  try { await navigator.clipboard.writeText(text); $("report").textContent = "Đã sao chép"; setTimeout(() => { $("report").textContent = "Sao chép báo cáo"; }, 2000); }
+  try { await copyText(text); $("report").textContent = "Đã sao chép"; setTimeout(() => { $("report").textContent = "Sao chép báo cáo"; }, 2000); }
   catch { $("log").textContent += `\n${text}\n`; $("summary").textContent += " Trình duyệt chặn sao chép; báo cáo nằm ở tab Nhật ký."; }
 };
 if ($("ip").value) $("conn").requestSubmit();

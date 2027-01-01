@@ -495,7 +495,9 @@
     <string name="remote_select_failed">호스트에서 모델을 시작하지 못했습니다</string>
     <string name="remote_port_hint">기본 제어 포트: %1$d. 주소:포트 형식으로 변경할 수 있습니다.</string>
     <string name="remote_host_notify_title">호스트 모드 실행 중</string>
-    <string name="remote_host_notify">Local Dream을 로컬 네트워크에서 제어할 수 있습니다</string>
+    <string name="remote_link_off">꺼짐. 켜면 같은 네트워크의 브라우저에서 이 기기를 열 수 있습니다.</string>
+    <string name="remote_address_copied">주소를 복사했습니다</string>
+    <string name="remote_copy_address">주소 복사</string>
     <string name="remote_screen_shield">검은 화면(계속 실행)</string>
     <string name="remote_screen_shield_exit">탭하여 종료</string>
     <string name="remote_local_network_permission_required">로컬 네트워크를 사용하려면 앱 설정에서 주변 기기 권한을 허용하세요.</string>

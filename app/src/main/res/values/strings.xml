@@ -505,7 +505,9 @@
     <string name="remote_select_failed">Failed to start the model on the host</string>
     <string name="remote_port_hint">Default control port: %1$d. Use address:port to override.</string>
     <string name="remote_host_notify_title">Host mode active</string>
-    <string name="remote_host_notify">Local Dream can be controlled from your local network</string>
+    <string name="remote_link_off">Off. Turn on to open this device in a browser on the same network.</string>
+    <string name="remote_address_copied">Address copied</string>
+    <string name="remote_copy_address">Copy address</string>
     <string name="remote_screen_shield">Black screen (stay awake)</string>
     <string name="remote_screen_shield_exit">Tap to exit</string>
     <string name="remote_local_network_permission_required">Allow Nearby devices in app settings to use the local network.</string>

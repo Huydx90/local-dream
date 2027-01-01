@@ -29,6 +29,14 @@ object RemoteProtocol {
     const val PATH_STATUS = "/status"
     const val PATH_STOP = "/stop"
 
+    // The web page and its model management. Not part of the protocol between
+    // devices: only a page served from here may call what is under it.
+    const val PATH_PAGE = "/"
+    const val PATH_MANAGE = "/manage/"
+
+    /** What to open in a browser for the page of the device at [address]. */
+    fun pageUrl(address: String) = "http://$address:$CONTROL_PORT"
+
     // Pseudo model id accepted by /select: starts the host's native backend
     // in --upscaler_mode (standalone upscaling, no diffusion model).
     const val UPSCALER_MODEL_ID = "__upscaler__"

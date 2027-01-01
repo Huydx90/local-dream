@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.util.Log
@@ -72,6 +73,17 @@ class ModelDownloadService : Service() {
         // marker file to create once they all arrived.
         const val EXTRA_FILE_NAMES = "file_names"
         const val EXTRA_MARKER_FILE = "marker_file"
+
+        fun start(context: Context, intent: Intent) {
+            try {
+                context.startForegroundService(intent)
+            } catch (e: IllegalStateException) {
+                // From the web page while the app is in the background. The
+                // host service then keeps the process alive instead.
+                Log.w(TAG, "downloading without a foreground service", e)
+                context.startService(intent)
+            }
+        }
     }
 
     sealed class DownloadState {
@@ -104,7 +116,11 @@ class ModelDownloadService : Service() {
                 val fileNames = intent.getStringArrayListExtra(EXTRA_FILE_NAMES)
                 val markerFile = intent.getStringExtra(EXTRA_MARKER_FILE)
 
-                startForeground(NOTIFICATION_ID, createNotification(modelName, 0f))
+                try {
+                    startForeground(NOTIFICATION_ID, createNotification(modelName, 0f))
+                } catch (e: IllegalStateException) {
+                    Log.w(TAG, "startForeground rejected: ${e.message}")
+                }
                 startDownload(
                     modelId = modelId,
                     modelName = modelName,

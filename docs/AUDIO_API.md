@@ -7,7 +7,7 @@ Nhận dạng giọng nói (ASR, Parakeet TDT 0.6B v2) và đọc văn bản (TT
 ## 1. Chuẩn bị
 
 1. Mở tab **Audio Model**, tải và nạp Parakeet (khoảng 661 MB) và Kokoro (khoảng 360 MB).
-2. Bật **Host Mode**. Server âm thanh chạy cùng Host Mode ở cổng 8082.
+2. Bật **Device link** (Host Mode) ở cuối màn hình chính. Server âm thanh chạy cùng Host Mode ở cổng 8082.
 3. Kiểm tra: `curl http://<IP>:8082/health`
 
 | Cổng | Dùng cho |
@@ -136,7 +136,7 @@ Muốn APK có phần NPU, chạy `tools/sherpa-onnx-qnn/build.sh` trước khi 
 
 ## 6. Trang thử và kiểm thử
 
-Mở [api_test.html](api_test.html) bằng trình duyệt trên máy tính cùng mạng. Tab **Âm thanh** thử từng chức năng của cả hai nhóm API; tab **Kiểm tra tất cả** chạy lần lượt mọi API và đo tốc độ, kể cả khi tạo ảnh, nghe và đọc cùng lúc; nút **Chỉ đo tốc độ** bỏ qua phần thử API.
+Mở `http://<IP>:8808/` bằng trình duyệt trên máy cùng mạng (hoặc file [api_test.html](api_test.html)). Tab **Âm thanh** thử từng chức năng của cả hai nhóm API; tab **Kiểm tra tất cả** chạy lần lượt mọi API và đo tốc độ, kể cả khi tạo ảnh, nghe và đọc cùng lúc; nút **Chỉ đo tốc độ** bỏ qua phần thử API.
 
 `AudioNativeTest` chạy model thật trên máy tính. Cần có:
 - Biến môi trường `LOCALDREAM_AUDIO_MODELS` trỏ tới thư mục model (cấu trúc giống `models/audio` trong app). Không có biến này thì test tự bỏ qua.

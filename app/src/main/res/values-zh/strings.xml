@@ -495,7 +495,9 @@
     <string name="remote_select_failed">在主机上启动模型失败</string>
     <string name="remote_port_hint">默认控制端口：%1$d。可用 地址:端口 形式指定其他端口。</string>
     <string name="remote_host_notify_title">受控模式运行中</string>
-    <string name="remote_host_notify">Local Dream 可被局域网内设备控制</string>
+    <string name="remote_link_off">已关闭。开启后可在同一网络的浏览器中访问本机。</string>
+    <string name="remote_address_copied">地址已复制</string>
+    <string name="remote_copy_address">复制地址</string>
     <string name="remote_screen_shield">纯黑屏幕（保持运行）</string>
     <string name="remote_screen_shield_exit">轻触退出</string>
     <string name="remote_local_network_permission_required">请在应用设置中允许访问「附近的设备」，以使用局域网。</string>

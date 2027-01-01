@@ -7,6 +7,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
@@ -21,6 +25,7 @@ import io.github.xororz.localdream.data.Model
 import io.github.xororz.localdream.data.ModelRepository
 import io.github.xororz.localdream.data.PatchScanner
 import io.github.xororz.localdream.data.VideoModel
+import io.github.xororz.localdream.remote.HostModelManager
 import io.github.xororz.localdream.remote.KtorAudioHostServer
 import io.github.xororz.localdream.remote.RemoteCatalog
 import io.github.xororz.localdream.remote.RemoteHostInfo
@@ -36,8 +41,14 @@ import java.io.IOException
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
@@ -56,16 +67,28 @@ class RemoteHostService : Service() {
 
     // Model id of the most recent /select. /stop requests carry the id they
     // intend to stop; a late-arriving stop for a superseded selection is
-    // ignored instead of killing the newly selected model. Handlers run on a
-    // single server worker thread, so this needs no further synchronization.
+    // ignored instead of killing the newly selected model. The server calls
+    // select and stop one at a time, so this needs no further synchronization.
     @Volatile
     private var lastSelectedModelId: String? = null
+
+    // The address in the notification and in the app follows the network.
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = refreshAddresses()
+        override fun onLost(network: Network) = refreshAddresses()
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        refreshAddresses()
+        runCatching {
+            getSystemService(ConnectivityManager::class.java)
+                .registerNetworkCallback(NetworkRequest.Builder().build(), networkCallback)
+        }.onFailure { Log.w(TAG, "not told about network changes", it) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -99,6 +122,11 @@ class RemoteHostService : Service() {
             }
             server = newServer
             updateState(running = true)
+            scope.launch {
+                addresses.drop(1).collect {
+                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, createNotification())
+                }
+            }
             startAudioServer()
             // Bring BackendService up as a foreground service now, while the
             // app is still visible (the user just tapped the button). Later
@@ -121,6 +149,8 @@ class RemoteHostService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        scope.cancel()
+        runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback) }
         server?.shutdown()
         server = null
         stopAudioServer()
@@ -182,6 +212,18 @@ class RemoteHostService : Service() {
     }
 
     private inner class ApiHandler : RemoteHostServer.Handler {
+        private val models = HostModelManager(applicationContext)
+        private val page by lazy {
+            // Built in from docs/api_test.html, see app/build.gradle.kts.
+            runCatching { assets.open(PAGE_ASSET).use { it.readBytes() } }
+                .onFailure { Log.e(TAG, "no web page", it) }
+                .getOrNull()
+        }
+
+        override fun page(): ByteArray? = page
+
+        override fun manage(method: String, action: String, body: JSONObject) = models.handle(method, action, body)
+
         override fun info(): JSONObject = RemoteHostInfo(
             protocol = RemoteProtocol.PROTOCOL_VERSION,
             version = BuildConfig.VERSION_NAME,
@@ -396,12 +438,23 @@ class RemoteHostService : Service() {
             openAppIntent,
             PendingIntent.FLAG_IMMUTABLE,
         )
+        val stopIntent = PendingIntent.getService(
+            this,
+            0,
+            Intent(this, RemoteHostService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = addresses.value.joinToString("\n") { RemoteProtocol.pageUrl(it) }
+            .ifEmpty { getString(R.string.remote_no_network) }
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.remote_host_notify_title))
-            .setContentText(getString(R.string.remote_host_notify))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentIntent(pendingIntent)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
+            .addAction(0, getString(R.string.remote_host_stop), stopIntent)
             .build()
     }
 
@@ -410,6 +463,7 @@ class RemoteHostService : Service() {
         private const val CHANNEL_ID = "remote_host_channel"
         private const val NOTIFICATION_ID = 4
         private const val PREFS_NAME = "app_prefs"
+        private const val PAGE_ASSET = "web/index.html"
 
         // Keep in sync with UpscalerRepository's fixed upscaler set.
         private val UPSCALER_IDS = listOf("upscaler_anime", "upscaler_realistic")
@@ -426,9 +480,17 @@ class RemoteHostService : Service() {
 
         private object StateHolder {
             val _isRunning = MutableStateFlow(false)
+            val _addresses = MutableStateFlow<List<String>>(emptyList())
         }
 
         val isRunning: StateFlow<Boolean> = StateHolder._isRunning
+
+        /** [localIpAddresses] as of the last change of network. */
+        val addresses: StateFlow<List<String>> = StateHolder._addresses
+
+        fun refreshAddresses() {
+            StateHolder._addresses.value = localIpAddresses()
+        }
 
         private fun updateState(running: Boolean) {
             StateHolder._isRunning.value = running
@@ -447,12 +509,17 @@ class RemoteHostService : Service() {
             )
         }
 
-        /** Non-loopback IPv4 addresses of this device, for display. */
+        /**
+         * Non-loopback IPv4 addresses of this device, for display. Those of a
+         * private network only, if there are any: nobody on the Wi-Fi can reach
+         * the phone by the address that it has in the mobile network.
+         */
         fun localIpAddresses(): List<String> = try {
             NetworkInterface.getNetworkInterfaces().toList()
                 .filter { it.isUp && !it.isLoopback }
                 .flatMap { nif -> nif.inetAddresses.toList() }
                 .filterIsInstance<Inet4Address>()
+                .let { all -> all.filter { it.isSiteLocalAddress }.ifEmpty { all } }
                 .mapNotNull { it.hostAddress }
         } catch (_: Exception) {
             emptyList()

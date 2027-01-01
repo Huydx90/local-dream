@@ -1264,13 +1264,17 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 16.dp),
+                    .padding(vertical = if (remoteActive) 16.dp else 8.dp),
                 horizontalArrangement = Arrangement.Center,
             ) {
                 TabPageIndicator(
                     pageCount = pagerState.pageCount,
                     currentPage = pagerState.currentPage,
                 )
+            }
+            // A device that is driving another one has no use for being driven.
+            if (!remoteActive) {
+                DeviceLinkBar(onMessage = { scope.launch { snackbarHostState.showSnackbar(it) } })
             }
         }
     }

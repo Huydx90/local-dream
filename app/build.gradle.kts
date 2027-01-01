@@ -34,7 +34,7 @@ android {
         minSdk = 28
 //        minSdk = 31
         targetSdk = 37
-        versionCode = 80
+        versionCode = 81
         versionName = "3.0.0-alpha.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -119,6 +119,31 @@ android {
             dimension = "version"
             versionNameSuffix = "_with_filter"
         }
+    }
+}
+
+// The web page that the app serves in host mode is the one in docs/, which also
+// works when it is opened as a file.
+abstract class WebPageTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val page: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        page.get().asFile.copyTo(outputDir.file("web/index.html").get().asFile, overwrite = true)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val webPage = tasks.register<WebPageTask>("copy${variant.name.replaceFirstChar(Char::uppercase)}WebPage") {
+            page = rootProject.layout.projectDirectory.file("docs/api_test.html")
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(webPage, WebPageTask::outputDir)
     }
 }
 

@@ -28,6 +28,11 @@ import org.json.JSONObject
  * browser page can drive these routes the same way it already drives /generate.
  * `Access-Control-Allow-Origin: *` matches what the generation port already
  * sends; it widens nothing that was not already reachable from a page.
+ *
+ * It also serves the web page of the app at `/`. What that page needs to manage
+ * the models ([RemoteProtocol.PATH_MANAGE]) is open to that page only: unlike
+ * the rest it can delete files, so no other website may reach it through a
+ * visitor's browser, see [isOwnPage].
  */
 class RemoteHostServer(
     private val port: Int,
@@ -40,6 +45,10 @@ class RemoteHostServer(
         fun select(body: JSONObject): Response
         fun status(): JSONObject
         fun stop(body: JSONObject): JSONObject
+
+        /** The web page, or null if there is none. */
+        fun page(): ByteArray? = null
+        fun manage(method: String, action: String, body: JSONObject): Response? = null
     }
 
     data class Response(val code: Int, val body: JSONObject)
@@ -51,6 +60,10 @@ class RemoteHostServer(
     private var running = false
     private var acceptThread: Thread? = null
     private var workers: ExecutorService? = null
+
+    // select and stop have to be processed one at a time in the order they
+    // arrive: a reordered late stop could kill a newer selection.
+    private val control = Any()
 
     @Throws(IOException::class)
     fun start() {
@@ -97,10 +110,16 @@ class RemoteHostServer(
             client.use { socket ->
                 val input = BufferedInputStream(socket.getInputStream())
                 val request = parseRequest(input)
-                val response = if (request == null) {
-                    Response(400, errorBody("bad request"))
-                } else {
-                    route(request)
+                if (request != null && request.method == "GET" && request.path == RemoteProtocol.PATH_PAGE) {
+                    handler.page()?.let {
+                        write(socket, 200, it, request, "text/html; charset=utf-8")
+                        return
+                    }
+                }
+                val response = when {
+                    request == null -> Response(400, errorBody("bad request"))
+                    request.path.startsWith(RemoteProtocol.PATH_MANAGE) -> manage(request)
+                    else -> synchronized(control) { route(request) }
                 }
                 writeResponse(socket, response, request)
             }
@@ -115,6 +134,7 @@ class RemoteHostServer(
         val body: JSONObject,
         val origin: String?,
         val requestedHeaders: String?,
+        val host: String?,
     )
 
     private fun parseRequest(input: InputStream): Request? {
@@ -128,6 +148,7 @@ class RemoteHostServer(
         var contentLength = 0
         var origin: String? = null
         var requestedHeaders: String? = null
+        var host: String? = null
         while (true) {
             val line = readLine(input) ?: return null
             if (line.isEmpty()) break
@@ -136,10 +157,11 @@ class RemoteHostServer(
             when (name) {
                 "content-length" -> contentLength = value.toIntOrNull() ?: 0
                 "origin" -> origin = value
+                "host" -> host = value
                 "access-control-request-headers" -> requestedHeaders = value
             }
         }
-        if (contentLength > MAX_BODY_BYTES) return null
+        if (contentLength !in 0..MAX_BODY_BYTES) return null
 
         val body = if (contentLength > 0) {
             val bytes = ByteArray(contentLength)
@@ -157,7 +179,7 @@ class RemoteHostServer(
         } else {
             JSONObject()
         }
-        return Request(method, path, body, origin, requestedHeaders)
+        return Request(method, path, body, origin, requestedHeaders, host)
     }
 
     // Reads one CRLF/LF-terminated header line as ISO-8859-1 (headers are
@@ -201,6 +223,12 @@ class RemoteHostServer(
         }
     }
 
+    private fun manage(request: Request): Response {
+        if (!isOwnPage(request.host, request.origin)) return Response(403, errorBody("only for the page of this device"))
+        val action = request.path.removePrefix(RemoteProtocol.PATH_MANAGE)
+        return handler.manage(request.method, action, request.body) ?: Response(404, errorBody("not found"))
+    }
+
     private fun writeResponse(socket: Socket, response: Response, request: Request?) {
         // A 204 must not carry a body, and Content-Type on it is meaningless.
         val noContent = response.code == 204
@@ -209,18 +237,27 @@ class RemoteHostServer(
         } else {
             response.body.toString().toByteArray(StandardCharsets.UTF_8)
         }
+        write(socket, response.code, body, request)
+    }
+
+    private fun write(
+        socket: Socket,
+        code: Int,
+        body: ByteArray,
+        request: Request?,
+        contentType: String = "application/json",
+    ) {
         val output = socket.getOutputStream()
         output.write(
             responseHead(
-                response.code,
+                code,
                 body.size,
                 request?.origin,
                 request?.requestedHeaders,
+                contentType,
             ).toByteArray(StandardCharsets.ISO_8859_1),
         )
-        if (!noContent) {
-            output.write(body)
-        }
+        output.write(body)
         output.flush()
     }
 
@@ -229,14 +266,27 @@ class RemoteHostServer(
     companion object {
         private const val TAG = "RemoteHostServer"
 
-        // Single worker on purpose: select/stop must be processed in arrival
-        // order (a reordered late stop could kill a newer selection), and
-        // every route is a fast, small JSON exchange.
-        private const val WORKER_COUNT = 1
+        // Several, because browsers open connections ahead of time and then
+        // leave them idle: with one worker each would block all others until
+        // it times out.
+        private const val WORKER_COUNT = 8
         private const val SOCKET_TIMEOUT_MS = 10_000
         private const val MAX_BODY_BYTES = 64 * 1024
         private const val MAX_LINE_LENGTH = 8 * 1024
     }
+}
+
+/**
+ * Whether a request can only come from the page this server served, or from a
+ * client that is no browser. Browsers name the page a request comes from, which
+ * has to be this very address. And the address has to be a literal one: a name
+ * could be one that someone else's website made point here.
+ */
+internal fun isOwnPage(host: String?, origin: String?): Boolean {
+    val address = host?.let { RemoteAddress.parse(it) } ?: return false
+    val literal = address.isLoopback || address.host.startsWith("[") ||
+        address.host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}"""))
+    return literal && (origin == null || origin == "http://$host")
 }
 
 // The CORS headers mirror the native backend's default headers (set_default_headers
@@ -253,13 +303,16 @@ internal fun responseHead(
     bodySize: Int,
     requestOrigin: String? = null,
     requestedHeaders: String? = null,
+    contentType: String = "application/json",
 ): String {
     val reason = when (code) {
         200 -> "OK"
         204 -> "No Content"
         400 -> "Bad Request"
         401 -> "Unauthorized"
+        403 -> "Forbidden"
         404 -> "Not Found"
+        409 -> "Conflict"
         else -> "Error"
     }
     // Echo the requesting origin when present (including the opaque "null"
@@ -292,7 +345,9 @@ internal fun responseHead(
         if (code == 204) {
             append("Content-Length: 0\r\n")
         } else {
-            append("Content-Type: application/json\r\n")
+            append("Content-Type: $contentType\r\n")
+            // The page comes with the app, and the rest changes all the time.
+            append("Cache-Control: no-store\r\n")
             append("Content-Length: $bodySize\r\n")
         }
         append("Connection: close\r\n")

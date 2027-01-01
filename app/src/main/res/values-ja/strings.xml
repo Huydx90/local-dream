@@ -495,7 +495,9 @@
     <string name="remote_select_failed">ホストでのモデル起動に失敗しました</string>
     <string name="remote_port_hint">既定の制御ポート：%1$d。アドレス:ポート の形式で変更できます。</string>
     <string name="remote_host_notify_title">ホストモード実行中</string>
-    <string name="remote_host_notify">Local Dream はローカルネットワークから操作できます</string>
+    <string name="remote_link_off">オフ。オンにすると、同じネットワークのブラウザーからこの端末を開けます。</string>
+    <string name="remote_address_copied">アドレスをコピーしました</string>
+    <string name="remote_copy_address">アドレスをコピー</string>
     <string name="remote_screen_shield">黒画面（動作を維持）</string>
     <string name="remote_screen_shield_exit">タップで戻る</string>
     <string name="remote_local_network_permission_required">ローカルネットワークを使うには、アプリの設定で「付近のデバイス」を許可してください。</string>

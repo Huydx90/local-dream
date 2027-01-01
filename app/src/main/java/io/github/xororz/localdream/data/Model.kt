@@ -196,7 +196,7 @@ data class Model(
             }
         }
 
-        context.startForegroundService(intent)
+        ModelDownloadService.start(context, intent)
     }
 
     suspend fun deleteModel(context: Context, keepHistory: Boolean = true): Boolean = withContext(Dispatchers.IO) {
@@ -490,7 +490,7 @@ data class UpscalerModel(
             putExtra(ModelDownloadService.EXTRA_MODEL_TYPE, "upscaler")
         }
 
-        context.startForegroundService(intent)
+        ModelDownloadService.start(context, intent)
     }
 }
 

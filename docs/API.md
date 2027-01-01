@@ -11,7 +11,9 @@ prompt qua HTTP và nhận ảnh về.
 ## 1. Chuẩn bị trên điện thoại
 
 1. Cài ít nhất một model và kết nối Wi-Fi.
-2. Mở **Device link** → **Enter host mode**. Cấp quyền mạng nội bộ nếu được hỏi.
+2. Ở cuối màn hình chính, bật công tắc **Device link**. Cấp quyền mạng nội bộ nếu được hỏi.
+   Địa chỉ (ví dụ `http://192.168.1.50:8808`) hiện ngay dưới công tắc và trên thông báo; bấm
+   vào địa chỉ để sao chép. Tắt bằng công tắc hoặc bằng nút trên thông báo.
 3. Ghi lại địa chỉ IP trong app. Các ví dụ dưới dùng `192.168.1.50`.
 
 | Cổng | Vai trò | Khi nào mở |
@@ -23,7 +25,7 @@ App gọi API nằm trên chính điện thoại đó thì dùng `127.0.0.1`.
 
 ## 2. Chạy nhanh
 
-Bằng giao diện: tải [`api_test.html`](api_test.html) về máy tính, mở bằng trình duyệt, nhập IP
+Bằng giao diện: mở `http://<IP>:8808/`, hoặc tải [`api_test.html`](api_test.html) về máy tính, mở bằng trình duyệt, nhập IP
 điện thoại rồi bấm **Kết nối**. Nút **Chạy tất cả** thử lần lượt mọi API (điều khiển, ảnh, video,
 âm thanh), đo tốc độ khi chạy riêng và khi chạy cùng lúc, và cho báo cáo sao chép được.
 
@@ -103,6 +105,28 @@ yêu cầu; và `GET :8081/health` trả 200. Riêng `running` chỉ báo tiến
 ### `POST /stop`
 
 Gửi `{"model_id": "MODEL_ID"}` để dừng model đó, hoặc `{}` để dừng model bất kỳ.
+
+### Trang web và quản lý model
+
+Mở `http://<IP>:8808/` bằng trình duyệt trên máy khác cùng mạng: đó là trang
+[`api_test.html`](api_test.html) có sẵn trong app, tự biết địa chỉ nên không cần nhập IP. Tab
+**Model** tải, hủy tải, xóa model ảnh, bộ phóng to, model âm thanh, và nạp/gỡ model âm thanh.
+
+Trang dùng các route sau. Body là JSON `{"kind": "image" | "upscaler" | "audio", "id": "..."}`.
+
+| Route | Việc |
+|---|---|
+| `GET /manage/models` | Mọi model, đã tải hay chưa, kèm dung lượng trống và nội dung của `status` |
+| `GET /manage/status` | Lượt tải đang chạy, model ảnh đang chạy, trạng thái model âm thanh |
+| `POST /manage/download` | Tải. Mỗi lần một model ảnh hoặc bộ phóng to; `"upgrade": true` cho bản âm thanh tốt hơn |
+| `POST /manage/cancel` | Hủy tải |
+| `POST /manage/delete` | Xóa. Ảnh đã tạo được giữ, trừ khi gửi `"keep_history": false`. Model đang chạy bị từ chối (409) |
+| `POST /manage/load`, `/manage/unload` | Nạp, gỡ model âm thanh |
+
+Lỗi có dạng `{"error": "...", "code": "..."}`. Vì có thể xóa dữ liệu, các route này từ chối (403)
+trang web khác: trình duyệt chỉ gọi được từ chính trang của điện thoại, qua địa chỉ IP. Ứng dụng
+không phải trình duyệt (curl, script) trong cùng mạng vẫn gọi được, không có mật khẩu: chỉ bật
+Device link trong mạng tin cậy.
 
 ## 4. Tạo ảnh: `POST :8081/generate`
 
