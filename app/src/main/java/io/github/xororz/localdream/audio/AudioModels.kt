@@ -9,6 +9,8 @@ data class AudioModelFile(
     val sha256: String,
     // Comes out of the model's archive, not from its repository.
     val packed: Boolean = false,
+    // Where it is if not in the model's repository: `repository/resolve/revision`.
+    val source: String? = null,
 )
 
 /**
@@ -52,7 +54,7 @@ data class AudioModelSpec(
     /** Folder under `models/audio/`. */
     val folder: String = "${type.wireName}/$id" + if (npu) "-npu" else ""
 
-    fun url(baseUrl: String, file: AudioModelFile): String = "${baseUrl.trimEnd('/')}/$repository/resolve/$revision/${file.path}"
+    fun url(baseUrl: String, file: AudioModelFile): String = "${baseUrl.trimEnd('/')}/${file.source ?: "$repository/resolve/$revision"}/${file.path}"
 }
 
 object AudioModels {
@@ -112,19 +114,25 @@ object AudioModels {
         ),
     )
 
+    /**
+     * The model itself is the original one. The int8 version, a third of the
+     * size, takes three times as long: its convolutions are quantized in a way
+     * that ONNX Runtime has no fast code for. On a Galaxy S25 Ultra it was
+     * slower than speech. All other files are the same for both.
+     */
     val KOKORO = AudioModelSpec(
         id = "kokoro",
         type = AudioModelType.TTS,
         name = "Kokoro 82M",
         developer = "hexgrad",
         version = "v1.0 (English)",
-        format = "ONNX int8",
+        format = "ONNX fp32",
         backend = "CPU · arm64-v8a",
         license = "Apache 2.0",
         repository = "csukuangfj/kokoro-int8-multi-lang-v1_0",
         revision = "d384ef19c482b7ada4a247f3441a652c9c3a7c87",
         aliases = listOf("Kokoro 82M (TTS)"),
-        requiredMemoryBytes = 450 * MB,
+        requiredMemoryBytes = 900 * MB,
         // Only what English needs: the repository also has the dictionaries of
         // every other espeak-ng language and a Chinese front end.
         files = listOf(
@@ -144,7 +152,12 @@ object AudioModels {
             AudioModelFile("espeak-ng-data/phonindex", 39_074L, "3ca7b8fa3b42624e4b0f152707e7a39245fce569aa99ea47c055d9e622fcf0c4"),
             AudioModelFile("espeak-ng-data/phontab", 55_796L, "886f3fa402cb0ba73d483aa8ad000af47a6b7cc06293c75a97913fba68a530f6"),
             AudioModelFile("lexicon-us-en.txt", 5_956_885L, "7daaab53a181be9885b853a8582bf1838186317e5dadacbcef9c426d6fa0da14"),
-            AudioModelFile("model.int8.onnx", 114_260_535L, "6bd8278f9da7ef00b4efba1478b05a8d284187dc3de441685ffe23e96c13ec61"),
+            AudioModelFile(
+                "model.onnx",
+                325_560_556L,
+                "b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11",
+                source = "csukuangfj/kokoro-multi-lang-v1_0/resolve/8da34122463e59320677a45b8b86ff182ba07c82",
+            ),
             AudioModelFile("tokens.txt", 687L, "6ebb6bb288f20f3ae8d004d3c2ca27697da27c037d75e81a60e2a6a663f95425"),
             AudioModelFile("voices.bin", 28_200_960L, "1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29"),
         ),

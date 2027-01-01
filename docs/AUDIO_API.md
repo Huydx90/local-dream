@@ -6,7 +6,7 @@ Nhận dạng giọng nói (ASR, Parakeet TDT 0.6B v2) và đọc văn bản (TT
 
 ## 1. Chuẩn bị
 
-1. Mở tab **Audio Model**, tải và nạp Parakeet (khoảng 661 MB) và Kokoro (khoảng 149 MB).
+1. Mở tab **Audio Model**, tải và nạp Parakeet (khoảng 661 MB) và Kokoro (khoảng 360 MB).
 2. Bật **Host Mode**. Server âm thanh chạy cùng Host Mode ở cổng 8082.
 3. Kiểm tra: `curl http://<IP>:8082/health`
 
@@ -129,7 +129,7 @@ curl http://<IP>:8082/tts/synthesize -d '{"text":"Hello there."}' -o out.wav
 - Đã có bản CPU thì app vẫn dùng được ngay; tab Audio Model có thêm nút tải bản NPU. `POST /models/parakeet/download` không tự tải thêm bản NPU trong trường hợp này.
 - NPU không khởi động được thì app dùng bản CPU nếu đã tải, chưa tải thì báo để tải. Nếu driver làm app dừng đột ngột 2 lần khi nạp, app ngừng thử NPU cho tới lần cập nhật sau.
 - Chỉ phần nặng nhất (encoder) chạy NPU; hai phần nhỏ chạy theo từng chữ (decoder, joiner) chạy CPU, để không phải chờ NPU nhiều lần khi đang tạo ảnh. Hai việc chạy cùng lúc vẫn có thể làm nhau chậm lại đôi chút.
-- Kokoro chạy CPU: chưa có bản Kokoro cho NPU Snapdragon.
+- Kokoro chạy CPU: chưa có bản Kokoro cho NPU Snapdragon. App dùng bản fp32 vì bản int8 chậm hơn khoảng 3 lần.
 - Xóa model sẽ xóa cả hai bản.
 
 Muốn APK có phần NPU, chạy `tools/sherpa-onnx-qnn/build.sh` trước khi build app. Bỏ qua bước này thì app chỉ có bản CPU.

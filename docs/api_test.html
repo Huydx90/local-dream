@@ -752,7 +752,7 @@ async function testImage() {
     });
     const source = made && await toBase64(made);
     const need = () => { if (!source) skip("Không có ảnh từ bước trước"); if (!catalog.use_img2img) skip("img2img đang tắt trong cài đặt app"); };
-    await check("Ảnh xem trước, định dạng JPEG", async s => { let seen = 0; const r = await generate({ ...base, output_format: "jpeg", show_diffusion_process: true, preview_format: "jpeg" }, s, p => { if (p.image) seen++; }); must(r.format === "jpeg", "Không trả JPEG"); must(seen, "Không có ảnh xem trước"); return `${seen} ảnh xem trước`; });
+    await check("Ảnh xem trước, định dạng JPEG", async s => { let seen = 0; const r = await generate({ ...base, output_format: "jpeg", show_diffusion_process: true, preview_format: "jpeg" }, s, p => { if (p.image) seen++; }); must(r.format === "jpeg", "Không trả JPEG"); if (!seen && (fixed(m) || m.run_on_cpu)) skip("Trả JPEG đúng. App tắt ảnh xem trước cho model này khi tiết kiệm RAM"); must(seen, "Không có ảnh xem trước"); return `${seen} ảnh xem trước`; });
     await check("Ảnh thành ảnh (img2img)", async s => { need(); return checkImage((await generate({ ...base, image: source, denoise_strength: 0.6 }, s)).blob, width, height); });
     await check("Vẽ lại một vùng (inpaint)", async s => {
       need();
@@ -861,7 +861,7 @@ async function testAudio() {
 const SHORT = "Once upon a time, there lived a kind girl named Cinderella. She had long golden hair, blue eyes, and a gentle smile. She lived with her stepmother and two stepsisters in a large house.";
 const STORY = SHORT + " Her stepmother was unkind and gave her many jobs. Cinderella cleaned the rooms, washed the clothes, and cooked the food every day. Her stepsisters wore beautiful dresses and laughed at her old clothes.";
 // The API does not say which variant of Parakeet is in use, but its download size does.
-const VARIANT = { 438382229: "bản NPU", 447379062: "bản NPU + CPU" };
+const VARIANT = { 438382229: "bản NPU (app v78)", 447379062: "bản NPU + CPU (app v79 trở lên)" };
 const sec = (x, digits = 1) => `${x.toFixed(digits)} giây`;
 const times = (now, alone) => `gấp ${(now / alone).toFixed(1)} lần`;
 const timed = async work => { const start = performance.now(), value = await work(); return { value, seconds: (performance.now() - start) / 1000 }; };
@@ -872,7 +872,9 @@ function heardWords(text, reference) {
   for (const word of a) row = row.reduce((next, above, i) => { next.push(i ? word === b[i - 1] ? row[i - 1] + 1 : Math.max(above, next[i - 1]) : 0); return next; }, []);
   return { right: row.at(-1), all: a.length };
 }
-// Makes images over and over while work runs, and takes the time per step.
+// Makes images over and over while work runs, and takes the time per step. The
+// first step of an image also has the time to load its model, so it does not count
+// and work only starts after it.
 async function whileDrawing(body, signal, work) {
   const stop = new AbortController(), all = AbortSignal.any([signal, stop.signal]), steps = [];
   let last = 0, begun, broke;
@@ -880,7 +882,8 @@ async function whileDrawing(body, signal, work) {
   const drawing = (async () => {
     for (let failures = 0; !all.aborted;) {
       last = 0;
-      try { await generate(body, all, () => { const now = performance.now(); if (last) steps.push(now - last); last = now; begun(); }); }
+      let seen = 0;
+      try { await generate(body, all, () => { const now = performance.now(); if (++seen > 2) { steps.push(now - last); begun(); } last = now; }); }
       // The backend may still be busy with the image called off before.
       catch (error) { if (all.aborted) return; if (++failures > 5) throw error; await wait(1000, all).catch(() => {}); }
     }
@@ -909,7 +912,7 @@ async function testSpeed() {
       await audio(`/models/${a.id}/load`, post("", s)); ready[a.type] = true;
     }
     if (!ready.asr && !ready.tts) skip("Chưa tải model âm thanh nào");
-    return info.map(a => `${a.id}: ${ready[a.type] ? VARIANT[a.total_bytes] || "bản CPU" : "chưa tải"}`).join(", ");
+    return info.map(a => `${a.id}: ${ready[a.type] ? VARIANT[a.total_bytes] || (a.type === "asr" ? "bản CPU" : a.total_bytes < 2e8 ? "bản int8 (app v79 trở xuống)" : "bản fp32 (app v80 trở lên)") : "chưa tải"}`).join(", ");
   });
   const need = (...kinds) => { for (const k of kinds) if (!ready[k]) skip(k === "image" ? "Không có model ảnh đã nạp" : `Cần model ${k.toUpperCase()} đã tải`); };
   let samples = null, tts = 0, asr = 0, step = 0;
@@ -923,13 +926,14 @@ async function testSpeed() {
     const r = await timed(() => transcript("native", samples, { signal: s })), score = heardWords(r.value.text, STORY);
     return { ...r, ...score, text: r.value.text };
   };
+  const each = runs => `${runs.map(r => r.seconds.toFixed(2)).join(" / ")} giây`;
   const good = r => must(r.right >= r.all * 0.9, `Chỉ đúng ${r.right}/${r.all} từ: ${r.text}`);
   await check(`Đọc ${words(STORY).split(/\s+/).length} từ, máy rảnh`, async s => { need("tts"); const r = await read(STORY, s); samples = r.sound; tts = r.ratio; return pace(r); });
   await check("Nghe lại đoạn đó, máy rảnh", async s => {
     need("asr");
     const runs = []; for (let i = 0; i < 3; i++) runs.push(await listen(s));
     runs.forEach(good); asr = runs.map(r => r.seconds).sort((a, b) => a - b)[1];
-    return `${sec(asr, 2)} cho ${sec(samples.length / 16000)} âm thanh (giữa của 3 lần), đúng ${runs[0].right}/${runs[0].all} từ`;
+    return `${each(runs)} cho ${sec(samples.length / 16000)} âm thanh, đúng ${runs[0].right}/${runs[0].all} từ`;
   });
   let body = null;
   if (m) {
@@ -945,9 +949,9 @@ async function testSpeed() {
   const slower = r => `${sec(r.step, 2)} mỗi bước${step ? ` (${times(r.step, step)} lúc rảnh)` : ""}`;
   await check("Tạo ảnh + nghe cùng lúc", async s => {
     need("image", "asr");
-    const r = await whileDrawing(body, s, async () => [await listen(s), await listen(s)]);
-    r.value.forEach(good); const mean = (r.value[0].seconds + r.value[1].seconds) / 2;
-    return `Nghe ${sec(mean, 2)}${asr ? ` (${times(mean, asr)} lúc rảnh)` : ""}, đúng ${r.value[0].right}/${r.value[0].all} từ. Ảnh ${slower(r)}`;
+    const r = await whileDrawing(body, s, async () => { const runs = []; for (let i = 0; i < 4; i++) runs.push(await listen(s)); return runs; });
+    r.value.forEach(good); const mean = r.value.reduce((sum, x) => sum + x.seconds, 0) / r.value.length;
+    return `Nghe ${each(r.value)}${asr ? ` (${times(mean, asr)} lúc rảnh)` : ""}, đúng ${r.value[0].right}/${r.value[0].all} từ. Ảnh ${slower(r)}`;
   });
   await check("Tạo ảnh + đọc cùng lúc", async s => {
     need("image", "tts");
