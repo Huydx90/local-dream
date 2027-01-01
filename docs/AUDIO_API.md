@@ -142,6 +142,8 @@ Mở [api_test.html](api_test.html) bằng trình duyệt trên máy tính cùng
 - Biến môi trường `LOCALDREAM_AUDIO_MODELS` trỏ tới thư mục model (cấu trúc giống `models/audio` trong app). Không có biến này thì test tự bỏ qua.
 - Thư viện JNI của sherpa-onnx cho máy tính trong `app/src/test/jniLibs`.
 
+Các vấn đề đã gặp, cách xử lý và số đo: [AUDIO_ISSUES.md](AUDIO_ISSUES.md).
+
 ## 7. Giấy phép
 
 Xem `app/src/main/assets/licenses/audio`. sherpa-onnx có chứa espeak-ng (GPL-3.0), cần lưu ý khi phân phối lại APK.
