@@ -580,6 +580,8 @@
     <string name="audio_download_and_load">ダウンロードして読み込む</string>
     <string name="audio_unpacking">展開中…</string>
     <string name="audio_get_npu">NPU 版をダウンロード（%1$s）</string>
+    <string name="audio_import">ファイルから追加</string>
+    <string name="audio_state_importing">取り込み中</string>
     <string name="audio_cancel_download">ダウンロードを中止</string>
     <string name="audio_retry">再試行</string>
     <string name="audio_load">読み込む</string>

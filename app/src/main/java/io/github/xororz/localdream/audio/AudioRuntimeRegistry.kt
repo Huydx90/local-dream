@@ -49,6 +49,8 @@ data class AudioModelStatus(
     val upgrade: AudioModelSpec? = null,
     // What the download of [upgrade] would take.
     val upgradeBytes: Long = upgrade?.downloadBytes ?: 0L,
+    // While [state] is DOWNLOADING: the files come from the device, not the network.
+    val importing: Boolean = false,
 ) {
     val loaded: Boolean get() = state == AudioModelState.LOADED
     val canDownload: Boolean
@@ -56,6 +58,7 @@ data class AudioModelStatus(
     val canLoad: Boolean
         get() = downloaded && (state == AudioModelState.DOWNLOADED || state == AudioModelState.ERROR)
     val canUpgrade: Boolean get() = canLoad && upgrade != null
+    val canImport: Boolean get() = canDownload || canUpgrade
     val canDelete: Boolean
         get() = canLoad || state == AudioModelState.ERROR
 }
@@ -134,6 +137,10 @@ class AudioRuntimeRegistry(
      */
     fun download(id: String, thenLoad: Boolean = false, upgrade: Boolean = false) = slot(id).download(thenLoad, upgrade)
 
+    /** Like [download], from files on the device. Takes the variant they belong to. */
+    fun import(id: String, picked: List<PickedFile>) = slot(id).import(picked)
+
+    /** Also cancels an import. */
     fun cancelDownload(id: String) = slot(id).cancelDownload()
 
     /** Starts loading. Joins a load in progress, so a model is never loaded twice. */
@@ -253,7 +260,7 @@ class AudioRuntimeRegistry(
                     }
                     if (target != null) {
                         status.value = AudioModelStatus(target, AudioModelState.DOWNLOADING, downloaded = false)
-                        download = scope.launch(start = CoroutineStart.LAZY) { runDownload(target, thenLoad) }
+                        download = scope.launch(start = CoroutineStart.LAZY) { runDownload(target, thenLoad, storage::download) }
                         started = true
                     } else {
                         ready = now.canLoad
@@ -268,13 +275,35 @@ class AudioRuntimeRegistry(
             }
         }
 
-        private suspend fun runDownload(spec: AudioModelSpec, thenLoad: Boolean) {
+        fun import(picked: List<PickedFile>) {
+            unlessMoving {
+                synchronized(lock) {
+                    refresh()
+                    val now = status.value
+                    if (!now.canImport) throw busy("The model is there already or in use.")
+                    val wanted = if (now.canDownload) usable() else listOfNotNull(now.upgrade)
+                    val target = wanted.firstOrNull { storage.recognizes(it, picked) } ?: wanted.first()
+                    status.value = AudioModelStatus(target, AudioModelState.DOWNLOADING, downloaded = false, importing = true)
+                    download = scope.launch(start = CoroutineStart.LAZY) {
+                        runDownload(target, thenLoad = false) { spec, onProgress -> storage.import(spec, picked, onProgress) }
+                    }
+                }
+            } ?: throw moving()
+            onDownloadStarted()
+            download?.start()
+        }
+
+        private suspend fun runDownload(
+            spec: AudioModelSpec,
+            thenLoad: Boolean,
+            get: suspend (AudioModelSpec, (Long) -> Unit) -> Unit,
+        ) {
             val start = System.nanoTime()
             val result = try {
-                storage.download(spec) { bytes ->
+                get(spec) { bytes ->
                     status.value = status.value.copy(downloadedBytes = bytes)
                 }
-                log("${spec.folder}: downloaded ${spec.downloadBytes shr 20} MB in ${millisSince(start)} ms")
+                log("${spec.folder}: got ${spec.downloadBytes shr 20} MB in ${millisSince(start)} ms")
                 onDisk()
             } catch (_: CancellationException) {
                 log("${spec.folder}: download cancelled")

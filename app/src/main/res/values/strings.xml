@@ -591,6 +591,8 @@
     <string name="audio_download_and_load">Download &amp; load</string>
     <string name="audio_unpacking">Unpacking…</string>
     <string name="audio_get_npu">Get the NPU version (%1$s)</string>
+    <string name="audio_import">Import files</string>
+    <string name="audio_state_importing">Importing</string>
     <string name="audio_cancel_download">Cancel download</string>
     <string name="audio_retry">Retry</string>
     <string name="audio_load">Load</string>

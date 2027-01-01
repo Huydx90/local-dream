@@ -1,12 +1,12 @@
 # Bàn giao công việc
 
-Cập nhật 01/01/2027, ở bản **v87** (`versionCode`). Máy đích: Galaxy S25 Ultra (SM-S938B, Snapdragon 8 Elite SM8750).
+Cập nhật 01/01/2027, ở bản **v88** (`versionCode`). Máy đích: Galaxy S25 Ultra (SM-S938B, Snapdragon 8 Elite SM8750).
 
 Tài liệu khác: [API.md](API.md) (API tạo ảnh và quản lý), [AUDIO_API.md](AUDIO_API.md) (đọc, nghe, phát âm), [AUDIO_ISSUES.md](AUDIO_ISSUES.md) (vấn đề âm thanh v77–v80 và việc tồn đọng), [RELEASE.md](RELEASE.md) (build, ký, phát hành).
 
 ## 1. Trạng thái
 
-- `master` đang ở **v83**. v84–v87 nằm ở nhánh `claude/quirky-edison-mjg6hn`, **chưa gộp**, chờ chủ repo đồng ý.
+- `master` đang ở **v83**. v84–v88 nằm ở nhánh `claude/quirky-edison-mjg6hn`, **chưa gộp**, chờ chủ repo đồng ý.
 
 | Bản | Nội dung | Trên điện thoại |
 |---|---|---|
@@ -14,17 +14,18 @@ Tài liệu khác: [API.md](API.md) (API tạo ảnh và quản lý), [AUDIO_API
 | v85 | OpenPronounce tách thành hai card CPU và NPU, nút **So sánh** | Đã chạy |
 | v86 | Glosso CPU đổi sang file fp32, sửa lỗi không nạp được | Chưa có kết quả |
 | v87 | Glosso tách thành hai card CPU và NPU | Chưa thử |
+| v88 | Nút **Import files** trên card model âm thanh, để dùng file có sẵn trong máy; tự ghép file bị chia phần | Chưa thử |
 
 Đo trên S25 Ultra, câu 2,6 giây: OpenPronounce NPU 0,11 giây, CPU 0,34 giây, cùng ra 30 âm. Lần gọi đầu tính cả nạp model: 7,16 giây (NPU), 1,53 giây (CPU).
 
 ## 2. Việc cần làm tiếp
 
-1. **Đăng file Glosso NPU.** Lúc viết file này, Release `glosso-npu-sm8750-v1` chưa có, nên nút tải card Glosso (NPU) báo lỗi 404. Chủ repo đã nhận file dưới dạng `model.bin.part0` và `model.bin.part1`, cần ghép lại và đăng một file `model.bin`. Đăng xong thì kiểm tra:
+1. **Đăng file Glosso NPU.** Lúc viết file này, Release `glosso-npu-sm8750-v1` chưa có, nên nút tải card Glosso (NPU) báo lỗi 404. Từ v88 có thể bỏ qua bước này bằng nút **Import files**. Chủ repo đã nhận file dưới dạng `model.bin.part0` và `model.bin.part1`, cần ghép lại và đăng một file `model.bin`. Đăng xong thì kiểm tra:
    - kích thước 743.817.216 byte
    - SHA-256 `9c61f610fc84e488fef1e7be7c0e64cd023b5ac532955ede3fedec9f6d7830ef`
    - Mất file thì biên dịch lại (mục 4). File mới có thể khác mã, khi đó phải sửa `AudioModels.kt` và phát hành APK mới.
 2. **Thử trên điện thoại:** Glosso (CPU) fp32 và Glosso (NPU), bằng tab **Phát âm**, nút **So sánh**.
-3. **Hỏi chủ repo** có gộp v84–v87 vào `master` không.
+3. **Hỏi chủ repo** có gộp v84–v88 vào `master` không.
 4. **Đề xuất chưa được trả lời, chưa làm:** cho để trống `model` ở `/v1/audio/phonemes`; thêm `max_seconds` và `outputs` vào `/v1/models`; lấy NPU làm mặc định cho phát âm; giữ WakeLock khi bật Device Link.
 5. **Bảo mật:** việc thay khóa ký là việc riêng, không gộp chung với tính năng. Đổi khóa sẽ làm app đang cài không cập nhật đè được, phải hỏi chủ repo trước.
 6. **Lỗi cũ:** 3 test `RemoteHostCorsTest` và 1 lỗi ktlint ở `RemoteHostServer.kt`.
@@ -74,7 +75,7 @@ python tools/phoneme-npu/convert.py model.onnx out --outputs logits hidden20   #
 Các thư viện `.so` không nằm trong Git. Nếu **chỉ sửa Kotlin hoặc trang web**, lấy lại chúng từ APK gần nhất thay vì build lại:
 
 ```bash
-APK=LocalDream_v87.apk
+APK=LocalDream_v88.apk
 unzip -o "$APK" 'assets/qnnlibs/*' 'assets/ditlibs/*' -d app/src/main
 mkdir -p app/src/main/jniLibs/arm64-v8a
 for f in libQnnHtp libQnnHtpV79Skel libQnnHtpV79Stub libQnnSystem libdit_engine libsherpa-onnx-jni libstable_diffusion_core; do

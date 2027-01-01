@@ -580,6 +580,8 @@
     <string name="audio_download_and_load">下载并加载</string>
     <string name="audio_unpacking">正在解压…</string>
     <string name="audio_get_npu">下载 NPU 版本（%1$s）</string>
+    <string name="audio_import">导入文件</string>
+    <string name="audio_state_importing">正在导入</string>
     <string name="audio_cancel_download">取消下载</string>
     <string name="audio_retry">重试</string>
     <string name="audio_load">加载</string>

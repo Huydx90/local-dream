@@ -4,6 +4,10 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -57,12 +61,14 @@ import io.github.xororz.localdream.audio.AudioModelType
 import io.github.xororz.localdream.audio.AudioPreferences
 import io.github.xororz.localdream.audio.AudioRuntimeRegistry
 import io.github.xororz.localdream.audio.PcmAudioCodec
+import io.github.xororz.localdream.audio.PickedFile
 import io.github.xororz.localdream.data.Model
 import io.github.xororz.localdream.data.ModelStorage
 import io.github.xororz.localdream.remote.RemoteProtocol
 import io.github.xororz.localdream.service.RemoteHostService
 import io.github.xororz.localdream.ui.components.SmoothLinearWavyProgressIndicator
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -76,6 +82,7 @@ import kotlinx.coroutines.withContext
 data class AudioModelActions(
     val onDownload: (thenLoad: Boolean) -> Unit = {},
     val onUpgrade: () -> Unit = {},
+    val onImport: () -> Unit = {},
     val onCancelDownload: () -> Unit = {},
     val onLoad: () -> Unit = {},
     val onUnload: () -> Unit = {},
@@ -112,6 +119,13 @@ fun AudioModelsPage(onMessage: (String) -> Unit, modifier: Modifier = Modifier) 
         }
     }
 
+    // Saved: the app may be restarted while the file picker is open.
+    var importInto by rememberSaveable { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val id = importInto
+        if (id != null && uris.isNotEmpty()) act { current.import(id, uris.map { pickedFile(context, it) }) }
+    }
+
     val address = remember(hostRunning) {
         if (!hostRunning) null else RemoteHostService.localIpAddresses().firstOrNull()
     }
@@ -123,6 +137,10 @@ fun AudioModelsPage(onMessage: (String) -> Unit, modifier: Modifier = Modifier) 
             AudioModelActions(
                 onDownload = { thenLoad -> act { current.download(spec.id, thenLoad) } },
                 onUpgrade = { act { current.download(spec.id, thenLoad = true, upgrade = true) } },
+                onImport = {
+                    importInto = spec.id
+                    picker.launch(arrayOf("*/*"))
+                },
                 onCancelDownload = { current.cancelDownload(spec.id) },
                 onLoad = { act { current.load(spec.id) } },
                 onUnload = { act { current.unload(spec.id) } },
@@ -133,6 +151,21 @@ fun AudioModelsPage(onMessage: (String) -> Unit, modifier: Modifier = Modifier) 
         voiceSection = { loaded -> VoiceSection(current, loaded, onMessage) },
         modifier = modifier,
     )
+}
+
+private fun pickedFile(context: Context, uri: Uri): PickedFile {
+    val resolver = context.contentResolver
+    var name = uri.lastPathSegment.orEmpty()
+    var size = -1L
+    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
+        if (it.moveToFirst()) {
+            name = it.getString(0) ?: name
+            if (!it.isNull(1)) size = it.getLong(1)
+        }
+    }
+    if (size < 0) size = resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1
+    if (size < 0) throw IOException("The size of $name is unknown. Save it on the device first.")
+    return PickedFile(name, size) { resolver.openInputStream(uri) ?: throw IOException("Cannot read $name") }
 }
 
 private fun audioModelPath(context: Context, spec: AudioModelSpec): String = File(Model.getModelsDir(context), "${AudioModelStorage.FOLDER}/${spec.folder}").path
@@ -201,7 +234,7 @@ private fun AudioModelCard(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(spec.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                StateBadge(status.state)
+                StateBadge(status.state, status.importing)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -253,7 +286,7 @@ private fun Actions(status: AudioModelStatus, actions: AudioModelActions) {
         when {
             status.state == AudioModelState.DOWNLOADING ->
                 OutlinedButton(onClick = actions.onCancelDownload) {
-                    Text(stringResource(R.string.audio_cancel_download))
+                    Text(stringResource(if (status.importing) R.string.cancel else R.string.audio_cancel_download))
                 }
 
             status.canDownload -> {
@@ -279,6 +312,11 @@ private fun Actions(status: AudioModelStatus, actions: AudioModelActions) {
         if (status.canUpgrade) {
             OutlinedButton(onClick = actions.onUpgrade) {
                 Text(stringResource(R.string.audio_get_npu, megabytes(status.upgradeBytes)))
+            }
+        }
+        if (status.canImport) {
+            OutlinedButton(onClick = actions.onImport) {
+                Text(stringResource(R.string.audio_import))
             }
         }
         if (status.downloaded) {
@@ -314,10 +352,10 @@ private fun Actions(status: AudioModelStatus, actions: AudioModelActions) {
 }
 
 @Composable
-private fun StateBadge(state: AudioModelState) {
+private fun StateBadge(state: AudioModelState, importing: Boolean) {
     val label = when (state) {
         AudioModelState.NOT_DOWNLOADED -> R.string.audio_state_not_downloaded
-        AudioModelState.DOWNLOADING -> R.string.audio_state_downloading
+        AudioModelState.DOWNLOADING -> if (importing) R.string.audio_state_importing else R.string.audio_state_downloading
         AudioModelState.DOWNLOADED -> R.string.audio_state_downloaded
         AudioModelState.LOADING -> R.string.audio_state_loading
         AudioModelState.LOADED -> R.string.audio_state_loaded

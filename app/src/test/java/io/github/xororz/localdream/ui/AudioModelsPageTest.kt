@@ -56,6 +56,7 @@ class AudioModelsPageTest {
                     AudioModelActions(
                         onDownload = { thenLoad -> done += "download $thenLoad" },
                         onUpgrade = { done += "upgrade" },
+                        onImport = { done += "import" },
                         onCancelDownload = { done += "cancel" },
                         onLoad = { done += "load" },
                         onUnload = { done += "unload" },
@@ -88,6 +89,18 @@ class AudioModelsPageTest {
         button("Load").assertDoesNotExist()
         button("Cancel download").performClick()
         assertEquals(listOf("download false", "download true", "cancel"), done)
+    }
+
+    @Test
+    fun importsFilesOnlyWhileTheModelIsNotThere() {
+        button("Import files").performClick()
+        asr = status(AudioModelState.DOWNLOADING, downloaded = false).copy(importing = true)
+        compose.onNodeWithText("Importing").assertIsDisplayed()
+        button("Import files").assertDoesNotExist()
+        button("Cancel").performClick()
+        assertEquals(listOf("import", "cancel"), done)
+        asr = status(AudioModelState.DOWNLOADED)
+        button("Import files").assertDoesNotExist()
     }
 
     @Test

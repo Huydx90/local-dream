@@ -5,7 +5,10 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.SequenceInputStream
 import java.security.MessageDigest
+import java.util.Enumeration
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -18,6 +21,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+
+/** A file the person picked. Nothing but its contents decides what it is taken for. */
+class PickedFile(val name: String, val size: Long, val open: () -> InputStream)
 
 /**
  * Keeps audio models in [FOLDER] inside the app's models directory, beside but
@@ -68,39 +74,133 @@ class AudioModelStorage(
         if (isDownloaded(spec)) return@withContext
         val staging = staging(spec)
         if (!staging.isDirectory && !staging.mkdirs()) throw IOException("Cannot write to the model storage")
-        // Files get their final name only after their checksum matched.
-        val (packed, single) = spec.files.filter { !isThere(spec, it) }.partition { it.packed }
-        val archive = spec.archive?.takeIf { packed.isNotEmpty() }
-        val downloads = single.map { it to { base: String -> spec.url(base, it) } } +
-            listOfNotNull(archive)
-                .map { AudioModelFile(ARCHIVE, it.size, it.sha256) to { _: String -> it.url } }
-                .filter { (file, _) -> File(staging, ARCHIVE).length() != file.size }
-        val needed = downloads.sumOf { (file, _) -> file.size - part(staging, file).length() } + packed.sumOf { it.size }
-        val free = freeSpace(staging)
-        if (free < needed + SPACE_MARGIN) {
-            throw IOException("Not enough space: needs ${(needed + SPACE_MARGIN) shr 20} MB, ${free shr 20} MB free")
-        }
+        val missing = missing(spec)
+        requireSpace(staging, missing.files.sumOf { it.size - part(staging, it).length() } + missing.packed.sumOf { it.size })
 
-        var done = spec.downloadBytes - downloads.sumOf { (file, _) -> file.size }
+        var done = spec.downloadBytes - missing.files.sumOf { it.size }
         onProgress(done)
         val base = baseUrl()
         try {
-            for ((file, url) in downloads) {
-                fetch(url(base), file, staging) { onProgress(done + it) }
+            for (file in missing.files) {
+                val url = if (file.path == ARCHIVE) spec.archive!!.url else spec.url(base, file)
+                fetch(url, file, staging) { onProgress(done + it) }
                 done += file.size
             }
-            if (archive != null) {
-                // Also said when the archive was already there.
-                onProgress(spec.downloadBytes)
-                unpack(File(staging, ARCHIVE), archive.root, packed, staging)
-                File(staging, ARCHIVE).delete()
-            }
-            currentCoroutineContext().ensureActive()
-            install(staging, directory(spec), spec.files.map { it.path })
+            complete(spec, missing.packed, staging, onProgress)
         } catch (e: CancellationException) {
             staging.deleteRecursively()
             throw e
         }
+    }
+
+    /** What [spec] still lacks: [files] to be fetched, its archive among them, and the [packed] ones in that. */
+    private class Missing(val files: List<AudioModelFile>, val packed: List<AudioModelFile>)
+
+    private fun missing(spec: AudioModelSpec): Missing {
+        val (packed, single) = spec.files.filter { !isThere(spec, it) }.partition { it.packed }
+        val archive = spec.archive?.takeIf { packed.isNotEmpty() && File(staging(spec), ARCHIVE).length() != it.size }
+        return Missing(single + listOfNotNull(archive).map { AudioModelFile(ARCHIVE, it.size, it.sha256) }, packed)
+    }
+
+    private fun requireSpace(dir: File, needed: Long) {
+        val free = freeSpace(dir)
+        if (free < needed + SPACE_MARGIN) {
+            throw IOException("Not enough space: needs ${(needed + SPACE_MARGIN) shr 20} MB, ${free shr 20} MB free")
+        }
+    }
+
+    /** Unpacks the archive, if [packed] files are to come from it, and puts the complete model into place. */
+    private suspend fun complete(spec: AudioModelSpec, packed: List<AudioModelFile>, staging: File, onProgress: (Long) -> Unit) {
+        if (spec.archive != null && packed.isNotEmpty()) {
+            // Also said when the archive was already there.
+            onProgress(spec.downloadBytes)
+            unpack(File(staging, ARCHIVE), spec.archive.root, packed, staging)
+            File(staging, ARCHIVE).delete()
+        }
+        currentCoroutineContext().ensureActive()
+        install(staging, directory(spec), spec.files.map { it.path })
+    }
+
+    /** What [picked] could be of [spec], going by size: each file whole, or all that is left as the parts of one. */
+    private fun match(spec: AudioModelSpec, picked: List<PickedFile>): List<Pair<AudioModelFile, List<List<PickedFile>>>> {
+        val files = missing(spec).files
+        val whole = files.map { file -> file to picked.filter { it.size == file.size }.map { listOf(it) } }
+        // In the order of their numbers: part2 before part10.
+        val rest = picked.filter { p -> files.none { it.size == p.size } }
+            .sortedBy { p -> p.name.replace(Regex("\\d+")) { it.value.padStart(20, '0') } }
+        return whole.map { (file, same) ->
+            file to if (same.isEmpty() && rest.size > 1 && rest.sumOf { it.size } == file.size) listOf(rest) else same
+        }.filter { (_, sources) -> sources.isNotEmpty() }
+    }
+
+    /** Whether some of [picked] may belong to [spec], going by size. */
+    fun recognizes(spec: AudioModelSpec, picked: List<PickedFile>): Boolean = match(spec, picked).isNotEmpty()
+
+    /**
+     * Takes the files of [spec] from [picked] instead of the network, each
+     * checked like a downloaded one. Names do not matter, but those of the
+     * parts of a split file have to be in order. What was good is kept when
+     * others are still missing, for another import or for a download.
+     */
+    suspend fun import(spec: AudioModelSpec, picked: List<PickedFile>, onProgress: (Long) -> Unit) = withContext(Dispatchers.IO) {
+        if (isDownloaded(spec)) return@withContext
+        val staging = staging(spec)
+        if (!staging.isDirectory && !staging.mkdirs()) throw IOException("Cannot write to the model storage")
+        val missing = missing(spec)
+        val matches = match(spec, picked)
+        if (matches.isEmpty()) throw IOException("None of these files belongs to this model. It needs ${describe(spec, missing.files)}")
+        requireSpace(staging, matches.sumOf { (file, _) -> file.size } + missing.packed.sumOf { it.size })
+
+        var done = spec.downloadBytes - missing.files.sumOf { it.size }
+        onProgress(done)
+        // Apart from what a broken download left, which stays.
+        val copy = File(staging, IMPORT)
+        val added = mutableListOf<File>()
+        try {
+            for ((file, sources) in matches) {
+                if (sources.none { copyPicked(it, file, copy) { bytes -> onProgress(done + bytes) } }) {
+                    throw IOException("This is not the version of ${describe(spec, listOf(file))} that the app needs, or it is damaged")
+                }
+                val target = File(staging, file.path)
+                target.parentFile?.mkdirs()
+                if (!copy.renameTo(target)) throw IOException("Cannot save ${file.path}")
+                added += target
+                part(staging, file).delete()
+                done += file.size
+            }
+        } catch (e: CancellationException) {
+            added.forEach { it.delete() }
+            throw e
+        } finally {
+            copy.delete()
+        }
+        val left = missing(spec).files
+        if (left.isNotEmpty()) throw IOException("Still missing: ${describe(spec, left)}")
+        complete(spec, missing.packed, staging, onProgress)
+    }
+
+    /** Whether [parts], one after another, are [file]; then they are in [copy]. */
+    private suspend fun copyPicked(parts: List<PickedFile>, file: AudioModelFile, copy: File, onProgress: (Long) -> Unit): Boolean {
+        copy.delete()
+        val streams = parts.asSequence().map { it.open() }.iterator()
+        val all = object : Enumeration<InputStream> {
+            override fun hasMoreElements() = streams.hasNext()
+            override fun nextElement() = streams.next()
+        }
+        return try {
+            SequenceInputStream(all).use { copyVerified(it, file, copy, onProgress) }
+            true
+        } catch (_: WrongContents) {
+            false
+        }
+    }
+
+    private fun describe(spec: AudioModelSpec, files: List<AudioModelFile>): String {
+        val names = files.take(3).map { file ->
+            val name = if (file.path == ARCHIVE) spec.archive!!.url.substringAfterLast('/') else file.path
+            "$name (${"%,d".format(Locale.ROOT, file.size)} bytes)"
+        }
+        return names.joinToString() + if (files.size > 3) " and ${files.size - 3} more" else ""
     }
 
     private fun install(staging: File, target: File, paths: List<String>) {
@@ -224,7 +324,7 @@ class AudioModelStorage(
         if (size < file.size) throw IOException("The connection ended early")
         if (size != file.size || sha256 != file.sha256) {
             part.delete()
-            throw IOException("${file.path} arrived damaged")
+            throw WrongContents("${file.path} arrived damaged")
         }
         onProgress(size)
     }
@@ -235,12 +335,15 @@ class AudioModelStorage(
         if (!gone) throw IOException("Cannot delete the model")
     }
 
+    private class WrongContents(message: String) : IOException(message)
+
     companion object {
         /** Name under the models directory; reserved, see ModelRepository.isReservedModelId. */
         const val FOLDER = "audio"
         private const val STAGING = ".staging"
         private const val PART_SUFFIX = ".part"
         private const val ARCHIVE = ".archive"
+        private const val IMPORT = ".import"
         private const val BUFFER_BYTES = 64 * 1024
         private const val PROGRESS_STEP = 1L shl 20
         private const val SPACE_MARGIN = 256L shl 20

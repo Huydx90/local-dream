@@ -3,7 +3,9 @@ package io.github.xororz.localdream.audio
 import io.github.xororz.localdream.data.ModelRepository
 import io.github.xororz.localdream.utils.TempCleaner
 import java.io.File
+import java.io.InputStream
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -264,5 +266,88 @@ class AudioModelStorageTest {
         registry.cancelDownload("parakeet")
         registry.awaitState("parakeet", AudioModelState.NOT_DOWNLOADED)
         assertTrue(model.exists())
+    }
+
+    private fun picked(name: String, data: ByteArray) = PickedFile(name, data.size.toLong()) { data.inputStream() }
+
+    @Test
+    fun importsPickedFilesWhateverTheirNamesWithoutTheNetwork() = runBlocking {
+        registry.import("parakeet", CONTENTS.values.mapIndexed { i, data -> picked("x$i", data) } + picked("else", ByteArray(5)))
+        val status = registry.awaitState("parakeet", AudioModelState.DOWNLOADED)
+        assertTrue(status.downloaded)
+        CONTENTS.forEach { (path, data) -> assertArrayEquals(data, File(models, "audio/${FAKE_ASR.folder}/$path").readBytes()) }
+        assertEquals(0, server.requestCount)
+        assertEquals(emptyList<String>(), leftovers())
+    }
+
+    @Test
+    fun joinsThePartsOfASplitFileInTheOrderOfTheirNumbers() = runBlocking {
+        val data = ByteArray(1100) { (it * 7).toByte() }
+        val spec = FAKE_ASR.copy(files = listOf(fakeFile("model.bin", data)))
+        val registry = fakeRegistry(models, specs = listOf(spec, FAKE_TTS))
+        // part0 to part10, picked in the order of the alphabet.
+        val parts = data.asList().chunked(100).mapIndexed { i, part -> picked("model.bin.part$i", part.toByteArray()) }
+        registry.import("parakeet", parts.sortedBy { it.name })
+        registry.awaitState("parakeet", AudioModelState.DOWNLOADED)
+        assertArrayEquals(data, File(models, "audio/${spec.folder}/model.bin").readBytes())
+    }
+
+    @Test
+    fun anImportThatLacksFilesIsCompletedByADownload() = runBlocking {
+        registry.import("parakeet", listOf(picked("a", CONTENTS.getValue("model.onnx"))))
+        val failed = registry.awaitState("parakeet", AudioModelState.ERROR)
+        assertTrue(failed.error!!, "Still missing: data/dict" in failed.error!!)
+        registry.download("parakeet")
+        registry.awaitState("parakeet", AudioModelState.DOWNLOADED)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun aCancelledImportKeepsNothingOfIt() = runBlocking {
+        var opened = false
+        val endless = object : InputStream() {
+            override fun read() = 0
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                opened = true
+                Thread.sleep(5)
+                return 1
+            }
+        }
+        val big = fakeFile("z.bin", ByteArray(1_000_000))
+        val spec = FAKE_ASR.copy(files = FAKE_ASR.files + big)
+        val registry = fakeRegistry(models, specs = listOf(spec, FAKE_TTS))
+        registry.import("parakeet", listOf(picked("a", CONTENTS.getValue("model.onnx")), PickedFile("z", big.size) { endless }))
+        while (!opened) Thread.sleep(5)
+        registry.cancelDownload("parakeet")
+        registry.awaitState("parakeet", AudioModelState.NOT_DOWNLOADED)
+        assertEquals(emptyList<String>(), leftovers())
+    }
+
+    @Test
+    fun refusesPickedFilesOfAnotherModelOrVersion() = runBlocking {
+        registry.import("parakeet", listOf(picked("model.onnx", ByteArray(6))))
+        assertTrue("None of these" in registry.awaitState("parakeet", AudioModelState.ERROR).error!!)
+        val damaged = CONTENTS.getValue("model.onnx").clone().also { it[7] = 99 }
+        registry.import("parakeet", listOf(picked("model.onnx", damaged)))
+        registry.status("parakeet").first { "not the version" in it.error.orEmpty() }
+        assertFalse(registry.status("parakeet").value.downloaded)
+        assertEquals(emptyList<String>(), leftovers())
+        // Nor are they in the way of one that is there.
+        installFiles(models, FAKE_ASR)
+        registry.refresh()
+        assertTrue(runCatching { registry.import("parakeet", emptyList()) }.exceptionOrNull() is AudioException)
+    }
+
+    @Test
+    fun importTakesTheVariantThatTheFilesBelongTo() = runBlocking {
+        val spec = npu()
+        val cpu = FAKE_ASR.copy(files = listOf(fakeFile("cpu.onnx", ByteArray(77))))
+        val registry = fakeRegistry(models, specs = listOf(spec, cpu, FAKE_TTS))
+        registry.import("parakeet", listOf(picked("a", ByteArray(77))))
+        val status = registry.awaitState("parakeet", AudioModelState.DOWNLOADED)
+        assertFalse(status.spec.npu)
+        assertTrue(status.canImport)
+        registry.import("parakeet", listOf(picked("npu.tar.bz2", ARCHIVE_BYTES)))
+        assertTrue(registry.status("parakeet").first { it.state == AudioModelState.DOWNLOADED && it.spec.npu }.downloaded)
     }
 }
