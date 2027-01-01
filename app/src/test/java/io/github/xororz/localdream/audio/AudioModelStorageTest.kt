@@ -51,6 +51,15 @@ class AudioModelStorageTest {
     }
 
     @Test
+    fun fetchesAFileFromAnAddressOfItsOwn() {
+        val file = FAKE_PHONEMES.files.first()
+        val elsewhere = file.copy(source = "https://example.com/releases/download/v1")
+        assertEquals("http://phone/${FAKE_PHONEMES.repository}/resolve/${FAKE_PHONEMES.revision}/${file.path}", FAKE_PHONEMES.url("http://phone/", file))
+        assertEquals("https://example.com/releases/download/v1/${file.path}", FAKE_PHONEMES.url("http://phone/", elsewhere))
+        assertEquals("http://phone/a/b/resolve/c/${file.path}", FAKE_PHONEMES.url("http://phone/", file.copy(source = "a/b/resolve/c")))
+    }
+
+    @Test
     fun downloadDoesNotLoad() = runBlocking {
         val asr = FakeAsr()
         val registry = fakeRegistry(models, server.url("/").toString(), asr)

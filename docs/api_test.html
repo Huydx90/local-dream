@@ -51,7 +51,7 @@ progress{width:100%;height:8px;accent-color:var(--accent)}
 pre{margin:0;max-height:260px;overflow:auto;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
 .view{display:grid;gap:20px}
 .view section{display:grid;gap:12px;align-content:start}
-#auto,#upscale,#logs,#audio{max-width:980px}
+#auto,#upscale,#logs,#audio,#say,#docs{max-width:980px}
 h2{font-size:17px;line-height:1.3;font-weight:650;margin:0}
 .checks{display:flex;flex-wrap:wrap;gap:4px 20px}
 .checks label{display:flex;align-items:center;gap:8px;color:var(--ink);min-height:44px}
@@ -94,6 +94,22 @@ a{color:var(--accent)}
 .hbar{display:grid;gap:4px;font-size:14px}.hbar>div{display:flex;align-items:center;gap:8px}.hbar i{height:16px;border-radius:0 4px 4px 0;background:var(--image);flex:none}
 #tip{position:fixed;z-index:9;pointer-events:none;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px #0003;padding:8px 12px;font-size:13px;max-width:260px}
 #tip p{margin:0}#tip b{font-size:15px}#tip i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+/* Pronunciation */
+#sayIpa{font-size:24px;margin:0;overflow-wrap:anywhere}
+#sayList{display:flex;flex-wrap:wrap;gap:8px}
+#sayList span{display:grid;justify-items:center;min-width:52px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;font-size:12px;color:var(--soft)}
+#sayList b{font-size:20px;color:var(--ink)}#sayList .low,#sayList .low b{color:var(--bad);border-color:var(--bad)}
+/* API reference */
+#docsList{display:grid;gap:10px}#docsList h2{margin-top:14px}
+.api{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.api>summary{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:12px 14px}
+.api>summary code{font-size:15px;font-weight:600;overflow-wrap:anywhere}.api>summary span:last-child{color:var(--soft);font-size:14px}
+.api>div{display:grid;gap:12px;padding:0 14px 14px;margin:0}
+.api p{margin:0}.api h3{font-size:14px;margin:6px 0 0}
+.verb{font-size:12px;font-weight:700;border-radius:6px;padding:3px 0;width:52px;text-align:center;background:var(--wash);color:var(--accent)}
+.verb.post{background:light-dark(#e2f5e6,#15321c);color:var(--good)}
+.api pre{background:var(--bg);border-radius:8px;padding:10px}
+.api textarea{font-family:ui-monospace,monospace;font-size:14px}
 /* Models */
 .group{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:16px}
 .item{display:flex;flex-direction:column;gap:12px}
@@ -121,6 +137,8 @@ a{color:var(--accent)}
     <button role="tab" id="t-create" aria-controls="create" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 16l5-5 4 4 3-3 6 6M15.500 8.500h.01"/></svg>Ảnh và video</button>
     <button role="tab" id="t-upscale" aria-controls="upscale" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>Phóng to</button>
     <button role="tab" id="t-audio" aria-controls="audio" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>Âm thanh</button>
+    <button role="tab" id="t-say" aria-controls="say" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Phát âm</button>
+    <button role="tab" id="t-docs" aria-controls="docs" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a1.500 1.500 0 0 0 1.500 1.500H19M8 7h7M8 11h5"/></svg>Tài liệu API</button>
     <button role="tab" id="t-auto" aria-controls="auto" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5-5-5M12 19h8"/></svg>Kiểm tra API</button>
     <button role="tab" id="t-logs" aria-controls="logs" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/></svg>Nhật ký</button>
   </nav>
@@ -249,6 +267,22 @@ a{color:var(--accent)}
     <p id="asrMsg" role="status"></p><pre id="asrOut" hidden></pre>
   </section>
   <section><h2>Chạy song song</h2><p class="hint">Đọc một đoạn dài và nhận dạng một đoạn ngắn cùng lúc.</p><button id="both" style="justify-self:start">Chạy song song</button><p id="bothMsg" role="status"></p></section>
+</div>
+<div class="view" id="say" role="tabpanel" aria-labelledby="t-say" hidden>
+  <section>
+    <p class="hint">Nghe một câu rồi cho biết từng âm đã phát ra, viết bằng ký hiệu phiên âm quốc tế (IPA). Trang này chỉ để thử model: việc chấm điểm do app gọi API tự làm.</p>
+    <label>Model<select id="sayModel" disabled><option value="">Kết nối để xem model</option></select></label>
+    <p class="hint" id="sayNone" hidden>Chưa tải model phát âm nào. Tải OpenPronounce hoặc Glosso ở tab Model, hoặc trong app.</p>
+    <label>File âm thanh, dài 0,25 đến 30 giây<input id="sayFile" type="file" accept="audio/*,video/*"></label>
+    <div class="acts"><button class="main" id="sayRec">Ghi âm</button><button id="sayGo">Chạy với file</button><button id="sayLast">Dùng câu vừa đọc ở tab Âm thanh</button></div>
+    <p class="hint" id="sayMic" hidden>Trình duyệt chỉ cho ghi âm khi mở trang ngay trên điện thoại (nút mở trang web trong app) hoặc mở file api_test.html trên máy tính. Ở đây bạn vẫn chọn file được.</p>
+    <p id="sayMsg" role="status"></p><audio id="sayPlayer" controls hidden></audio>
+  </section>
+  <section id="sayOut" hidden><h2>Các âm nghe được</h2><p id="sayIpa"></p><div id="sayList"></div><p class="hint">Số dưới mỗi âm là độ chắc chắn của model. Âm dưới 60% được tô đỏ. Đây không phải điểm phát âm.</p></section>
+</div>
+<div class="view" id="docs" role="tabpanel" aria-labelledby="t-docs" hidden>
+  <section><p class="hint">Mọi API của điện thoại. Bấm vào một dòng để xem tham số, lỗi, lệnh curl và gọi thử. API không có mật khẩu: chỉ dùng trong mạng tin cậy.</p><label>Tìm<input id="docsFind" type="search" placeholder="Ví dụ: audio, model, 8081" autocomplete="off"></label></section>
+  <div id="docsList"></div>
 </div>
 <div class="view" id="logs" role="tabpanel" aria-labelledby="t-logs" hidden><section><button id="clearLog" style="justify-self:start">Xóa nhật ký</button><pre id="log" style="max-height:70vh"></pre></section></div>
 </div>
@@ -651,7 +685,7 @@ const ABOUT = {
   upscaler_realistic: { about: "Phóng to 4 lần cho ảnh chụp, khử nhiễu và vết nén JPEG.", by: "Kim2091", base: "UltraSharpV2 Lite (RealPLKSR)", license: "CC BY-NC-SA 4.0 (không dùng thương mại)", links: [["Hugging Face", HF + "Kim2091/UltraSharpV2"]] },
   parakeet: { about: "Nhận dạng tiếng Anh, tự thêm dấu câu và viết hoa. 600 triệu tham số.", base: "FastConformer TDT", links: [["GitHub", GH + "NVIDIA/NeMo"], ["Hugging Face", HF + "nvidia/parakeet-tdt-0.6b-v2"], ["sherpa-onnx", GH + "k2-fsa/sherpa-onnx"]] },
   kokoro: { about: "Đọc tiếng Anh với 28 giọng Mỹ và Anh. Chỉ 82 triệu tham số nhưng giọng tự nhiên.", base: "StyleTTS 2", links: [["GitHub", GH + "hexgrad/kokoro"], ["Hugging Face", HF + "hexgrad/Kokoro-82M"], ["sherpa-onnx", GH + "k2-fsa/sherpa-onnx"]] },
-  "openpronounce-fp16": { about: "Cho biết âm vị nào được phát ra, 50 lần mỗi giây, để chấm phát âm. App khác gọi qua API và tự tính điểm. Không có sẵn nút thử vì kết quả là các con số.", base: "wav2vec2 large, 392 âm vị", links: [["Hugging Face", HF + "OpenPronounce/wav2vec2-base-phones-en"]] },
+  "openpronounce-fp16": { about: "Cho biết âm vị nào được phát ra, 50 lần mỗi giây, để chấm phát âm. App khác gọi qua API và tự tính điểm. Thử ở tab Phát âm.", base: "wav2vec2 large, 392 âm vị", links: [["Hugging Face", HF + "OpenPronounce/wav2vec2-base-phones-en"]] },
   "glosso-fp16": { about: "Model âm vị đa ngôn ngữ mà Glosso dùng để chấm phát âm. Bản CPU cần khoảng 2,4 GB RAM trống.", by: "Meta (Facebook)", base: "wav2vec2 large (LV-60), 392 âm vị", links: [["GitHub", GH + "repomesh/glosso"], ["Hugging Face", HF + "facebook/wav2vec2-lv-60-espeak-cv-ft"], ["Bản ONNX", HF + "onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX"]] },
 };
 const DMD2 = ["DMD2", GH + "tianweiy/DMD2"];
@@ -1136,6 +1170,7 @@ async function refreshAudio() {
     }
     return row;
   }));
+  listPhonemeModels();
   const voices = audioInfo.flatMap(m => m.voices || []), chosen = $("voice").value;
   $("voice").replaceChildren(new Option("Mặc định", ""), ...voices.map(v => new Option(v)));
   $("voice").value = voices.includes(chosen) ? chosen : "";
@@ -1589,6 +1624,226 @@ $("report").onclick = async () => {
   const text = [$("link").textContent, $("summary").textContent, ...rows.map(r => r.heading ? `\n${r.heading}` : `[${LABEL[r.state]}] ${r.name}${r.seconds === undefined ? "" : ` (${r.seconds.toFixed(1)} s)`}${r.detail ? `: ${r.detail}` : ""}`)].join("\n");
   try { await copyText(text); $("report").textContent = "Đã sao chép"; setTimeout(() => { $("report").textContent = "Sao chép báo cáo"; }, 2000); }
   catch { $("log").textContent += `\n${text}\n`; $("summary").textContent += " Trình duyệt chặn sao chép; báo cáo nằm ở tab Nhật ký."; }
+};
+// ---- Pronunciation ----
+// The phonemes the models know, by number. The first one stands for no sound.
+const PHONES = `<pad> <s> </s> <unk> n s t ə l a i k d m ɛ ɾ e ɪ p o ɐ z ð f j v b ɹ ʁ ʊ iː r w ʌ u ɡ æ aɪ ʃ h ɔ ɑː ŋ ɚ eɪ β uː y ɑ̃ oʊ ᵻ eː θ aʊ ts oː ɔ̃ ɣ ɜ ɑ dʒ əl x ɜː ç ʒ tʃ ɔː ɑːɹ ɛ̃ ʎ ɔːɹ ʋ aː ɕ œ ø oːɹ ɲ yː ʔ iə i5 s. tɕ ?? nʲ ɛː œ̃ ɭ ɔø ʑ tʲ ɨ ɛɹ ts. rʲ ɪɹ ɭʲ i.5 ɔɪ q sʲ u5 ʊɹ iɜ a5 iɛ5 øː ʕ ja əɜ th ɑ5 oɪ dʲ ə5 tɕh ts.h mʲ ɯ dʑ vʲ e̞ tʃʲ ei5 o5 onɡ5 ɑu5 iɑ5 ai5 aɪɚ kh ə1 ʐ i2 ʉ ħ t[ aɪə ʲ ju ə2 u2 oɜ pː iɛɜ ou5 y5 uɜ tː uo5 d[ uoɜ tsh ɑɜ ɵ i̪5 uei5 ɟ aɜ ɑɨ i.ɜ eʊ o2 ɐ̃ ä pʲ kʲ n̩ ɒ ph ɑu2 uɨ əɪ ɫ ɬ yɜ bʲ ɑ2 s̪ aiɜ χ ɐ̃ʊ̃ 1 ə4 yæɜ a2 ɨː t̪ iouɜ ũ onɡɜ aɨ iɛ2 ɔɨ ɑuɜ o̞ ei2 iou2 c kː y2 ɖ oe dˤ yɛɜ əʊ S ɡʲ onɡ2 u" eiɜ ʈ ɯᵝ iou5 dZ r̝̊ i.2 tS s^ ʝ yə5 iɑɜ uə5 pf ɨu iɑ2 ou2 ər2 fʲ ai2 r̝ uəɜ ɳ əɨ ua5 uɪ ɽ bː yu5 uo2 yɛ5 l̩ ɻ ərɜ ʂ i̪2 ouɜ uaɜ a. a.ː yæ5 dː r̩ ee ɪu ər5 i̪ɜ æi u: i.ː t^ o1 ɪ^ ai ueiɜ æː ɛɪ eə i. ɴ ie ua2 ɑ1 o4 tʃː o: ɑ: u1 N i̪1 au yæ2 u. qː yəɜ y: kʰ tʃʰ iʊ sx õ uo tʰ uai5 bʰ u.ː uə2 ʊə d^ s̪ː yiɜ dʰ r. oe: i1 ɟː yu2 nʲʲ i̪4 uei2 tsʲ ɸ ĩ ɑ4 t̪ː eɑ u4 e: tsː ʈʰ ɡʰ ɯɯ dʒʲ ʂʲ X ɵː uaiɜ tɕʲ ã t^ː ẽː yɛ2 cː i.1 ɛʊ dˤdˤ dʒː i4 ɡː yi ɕʲ ɟʰ pʰ dʑʲ yuɜ ua1 ua4 æiː ɐɐ ui iou1 ʊː a1 iou4 cʰ iɛ1 yə2 ɖʰ ẽ ʒʲ ää ər4 iːː ɪː iɑ1 ər1 œː øi ɪuː cʰcʰ əː1 iː1 ũ kʰː o̞o̞ xʲ ou1 iɛ4 e̞e̞ y1 dzː dʲʲ dʰː ɯᵝɯᵝ lː uo1 i.4 i: yɛ5ʲ a4`.split(" ");
+const half = v => { const sign = v & 0x8000 ? -1 : 1, e = v >> 10 & 31, m = v & 1023; return sign * (e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * m / 1024); };
+// What the likeliest phoneme of each frame spells, repeats taken as one.
+function spell({ shape: [frames, width], bytes }) {
+  const all = new Uint16Array(bytes), found = [];
+  let last = 0;
+  for (let f = 0; f < frames; f++) {
+    let best = 0, sum = 0;
+    const row = Array.from(all.subarray(f * width, (f + 1) * width), half);
+    row.forEach((v, i) => { if (v > row[best]) best = i; });
+    for (const v of row) sum += Math.exp(v - row[best]);
+    if (best > 3) {
+      if (best !== last) found.push({ phone: PHONES[best], at: f * .02, sure: 0 });
+      found.at(-1).sure = Math.max(found.at(-1).sure, 1 / sum);
+    }
+    last = best;
+  }
+  return found;
+}
+function listPhonemeModels() {
+  const have = audioInfo.filter(m => m.type === "phonemes" && m.downloaded), chosen = $("sayModel").value;
+  $("sayModel").replaceChildren(...(have.length ? have.map(m => new Option(m.id)) : [new Option("Chưa có model", "")]));
+  if (have.some(m => m.id === chosen)) $("sayModel").value = chosen;
+  $("sayModel").disabled = !have.length; $("sayNone").hidden = !connected || have.length > 0;
+}
+async function pronounce(button, blob) {
+  $("sayOut").hidden = true;
+  await act(button, "sayMsg", async () => {
+    if (!blob) throw new Error(button === "sayLast" ? "Chưa có câu nào. Hãy bấm “Đọc” ở tab Âm thanh trước." : "Hãy chọn file trước.");
+    if (!$("sayModel").value) throw new Error("Chưa tải model phát âm nào.");
+    const samples = await decodeSound(blob).catch(() => { throw new Error("Trình duyệt không đọc được file âm thanh này."); });
+    $("sayPlayer").src = URL.createObjectURL(blob); $("sayPlayer").hidden = false;
+    const { about, tensors } = await phonemes($("sayModel").value, samples), found = spell(tensors.logits);
+    $("sayIpa").textContent = found.length ? `/${found.map(p => p.phone).join(" ")}/` : "Không nghe thấy âm nào.";
+    $("sayList").replaceChildren(...found.map(p => {
+      const chip = put("span", undefined, p.sure < .6 ? "low" : "");
+      chip.append(put("b", p.phone), `${Math.round(p.sure * 100)}%`, put("br"), `${num(p.at, 2)} giây`);
+      return chip;
+    }));
+    $("sayOut").hidden = false;
+    return `${found.length} âm trong ${num(samples.length / 16000)} giây, model chạy ${num(about.inference_ms / 1000, 2)} giây trên ${(about.backend || "cpu").toUpperCase()}, cả lượt`;
+  });
+}
+$("sayGo").onclick = () => pronounce("sayGo", $("sayFile").files[0]);
+$("sayLast").onclick = () => pronounce("sayLast", lastSpeech);
+const canRecord = !!navigator.mediaDevices?.getUserMedia && !!window.MediaRecorder;
+$("sayRec").disabled = !canRecord; $("sayMic").hidden = canRecord;
+let recorder = null;
+$("sayRec").onclick = async () => {
+  if (recorder) return recorder.stop();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { return report("sayMsg", "Không mở được micro. Hãy cho phép trang này dùng micro.", true); }
+  const parts = [], mine = recorder = new MediaRecorder(stream), end = setTimeout(() => mine.state === "recording" && mine.stop(), 15000);
+  mine.ondataavailable = e => parts.push(e.data);
+  mine.onstop = () => {
+    clearTimeout(end); stream.getTracks().forEach(t => t.stop());
+    recorder = null; $("sayRec").textContent = "Ghi âm";
+    pronounce("sayRec", new Blob(parts, { type: mine.mimeType }));
+  };
+  mine.start(); $("sayRec").textContent = "Dừng và chạy"; report("sayMsg", "Đang ghi, tối đa 15 giây…");
+};
+
+// ---- API reference ----
+// Of a field: name, whether it must be there, what it is. `json`, `form` and `sound` say how the body is sent.
+const AUDIO_ERRORS = "400 INVALID_REQUEST, 404 MODEL_NOT_FOUND, 409 MODEL_NOT_DOWNLOADED, MODEL_NOT_LOADED hoặc MODEL_BUSY, 413 PAYLOAD_TOO_LARGE, 500 INFERENCE_ERROR, 503 SERVICE_UNAVAILABLE. Dạng {\"error\", \"message\"}.";
+const OPENAI_ERRORS = "400, 404 model_not_found, 413, 500, 503 (chưa nạp model hoặc đang bận). Dạng {\"error\": {\"message\", \"type\", \"param\", \"code\"}}.";
+const MANAGED = [["kind", 1, "image, upscaler hoặc audio"], ["id", 1, "Id của model, xem GET /manage/models"]];
+const MANAGE_ERRORS = "400, 403 (gọi từ trang web khác), 404, 409 (đang dùng). Dạng {\"error\", \"code\"}.";
+const SOUND = [["(thân yêu cầu)", 1, "PCM float32 little-endian, 16000 Hz, một kênh, tối đa 12 MiB"], ["X-Audio-Format", 1, "Header: pcm_f32le"], ["X-Sample-Rate", 1, "Header: 16000"], ["X-Channels", 1, "Header: 1"]];
+const SPEAK = [["text", 1, "Chữ tiếng Anh, tối đa 4096 ký tự"], ["voice", 0, "Tên giọng, xem GET /models. Trống là giọng mặc định"], ["speed", 0, "0.25 đến 4, mặc định 1"]];
+const API = [
+  { port: 8808, name: "Điều khiển", list: [
+    { path: "/info", about: "Thông tin app và máy", returns: "{\"app\", \"protocol\", \"version\", \"device\"}" },
+    { path: "/models", about: "Model ảnh và bộ phóng to đã cài", returns: "{\"models\": [...], \"upscalers\": [...], \"use_img2img\"}. Mỗi model có id, generation_size, resolutions, defaults." },
+    { path: "/status", about: "Model ảnh nào đang chạy", returns: "{\"state\": \"idle | starting | running | error\", \"serving_model_id\", \"width\", \"height\", \"message\"}" },
+    { path: "/select", about: "Nạp một model ảnh", fields: [["model_id", 1, "Id trong GET /models, hoặc __upscaler__"], ["width", 0, "Mặc định 512"], ["height", 0, "Mặc định 512"]], json: () => ({ model_id: $("model").value || "MODEL_ID", width: 512, height: 512 }), returns: "{\"ok\": true} ngay khi nhận lệnh. Model sẵn sàng khi GET /status là running và GET :8081/health trả 200.", errors: "400 kích thước không hỗ trợ, 403 thiếu quyền mạng, 404 sai id. Dạng {\"error\"}." },
+    { path: "/stop", about: "Dừng model ảnh", fields: [["model_id", 0, "Trống là dừng model bất kỳ"]], json: () => ({}), returns: "{\"ok\": true}" },
+  ] },
+  { port: 8808, name: "Quản lý model", note: "Trình duyệt chỉ gọi được từ trang mở trên điện thoại (http://IP:8808). curl và app không bị giới hạn này.", list: [
+    { path: "/manage/models", about: "Mọi model, đã tải hay chưa", returns: "Danh sách model ảnh, phóng to, âm thanh, dung lượng trống và nội dung của /manage/status" },
+    { path: "/manage/status", about: "Lượt tải và model đang chạy", returns: "{\"download\", \"serving\", \"audio\": [...]}" },
+    { path: "/manage/stats", about: "Số liệu cho bảng tổng quan", returns: "Thông tin máy, RAM và nhiệt độ trong 1 giờ, 1.000 lượt chạy gần nhất" },
+    { path: "/manage/run", about: "Ghi một lượt tạo ảnh vào thống kê", fields: [...MANAGED, ["ms", 1, "Tổng thời gian"], ["steps", 1, "Số bước"], ["step_ms", 0, "Thời gian một bước"]], json: () => ({ kind: "image", id: "MODEL_ID", ms: 9000, steps: 20, step_ms: 400 }), returns: "{\"ok\": true}", errors: MANAGE_ERRORS },
+    { path: "/manage/download", about: "Tải model", fields: [...MANAGED, ["upgrade", 0, "true: tải bản tốt hơn của model âm thanh, như bản NPU"]], json: () => ({ kind: "audio", id: "openpronounce-fp16" }), returns: "Trả lời ngay. Theo dõi bằng GET /manage/status.", errors: MANAGE_ERRORS, ask: "Tải model này về điện thoại?" },
+    { path: "/manage/cancel", about: "Hủy tải", fields: MANAGED, json: () => ({ kind: "audio", id: "openpronounce-fp16" }), returns: "Nội dung của /manage/status", errors: MANAGE_ERRORS },
+    { path: "/manage/load", about: "Nạp model âm thanh vào RAM", fields: MANAGED, json: () => ({ kind: "audio", id: "kokoro" }), returns: "Trả lời ngay. Theo dõi bằng GET /manage/status.", errors: MANAGE_ERRORS },
+    { path: "/manage/unload", about: "Gỡ model âm thanh khỏi RAM", fields: MANAGED, json: () => ({ kind: "audio", id: "kokoro" }), returns: "Trả lời ngay. Theo dõi bằng GET /manage/status.", errors: MANAGE_ERRORS },
+    { path: "/manage/delete", about: "Xóa model khỏi điện thoại", fields: [...MANAGED, ["keep_history", 0, "false: xóa cả ảnh đã tạo. Mặc định giữ lại"]], json: () => ({ kind: "image", id: "MODEL_ID" }), returns: "Nội dung của /manage/status", errors: MANAGE_ERRORS, ask: "Xóa model này khỏi điện thoại? Muốn dùng lại phải tải lại." },
+  ] },
+  { port: 8081, name: "Ảnh và video", note: "Chỉ mở sau khi đã nạp model ảnh bằng POST :8808/select.", list: [
+    { path: "/health", about: "Model ảnh đã sẵn sàng chưa", returns: "200 khi sẵn sàng" },
+    { path: "/generate", about: "Tạo ảnh hoặc video", fields: [["prompt", 1, "Mô tả ảnh"], ["negative_prompt", 0, "Những gì không muốn có"], ["steps", 0, "Mặc định 20"], ["cfg", 0, "Mặc định 7.5"], ["seed", 0, "Trống là ngẫu nhiên"], ["scheduler", 0, "dpm, dpm_karras, dpm_sde, dpm_sde_karras, euler, euler_karras, euler_a, euler_a_karras, lcm"], ["width, height", 0, "Đúng kích thước đã nạp, mặc định 512"], ["aspect_ratio", 0, "Chỉ SDXL và Anima, ví dụ 16:9"], ["output_format", 0, "png, jpeg hoặc raw. Mặc định raw, nên đặt png"], ["image, mask", 0, "Ảnh gốc và vùng vẽ lại, base64"], ["denoise_strength", 0, "0 đến 1, mặc định 0.6"], ["video_frames", 0, "Số khung hình, chỉ model video"]], json: () => ({ prompt: "a cute cat", steps: 20, cfg: 7, width: 512, height: 512, output_format: "png" }), returns: "Luồng SSE: nhiều sự kiện progress, rồi complete có image (base64). Model video gửi thêm sự kiện video.", errors: "400 sai tham số. Lỗi giữa chừng nằm trong sự kiện error, mã HTTP vẫn là 200." },
+    { path: "/tokenize", about: "Đếm token của prompt", fields: [["prompt", 1, "Chữ cần đếm"]], json: () => ({ prompt: "a cute cat" }), returns: "{\"count\", \"max_length\"}" },
+    { method: "POST", path: "/upscale", about: "Phóng to ảnh 4 lần", fields: [["(thân yêu cầu)", 1, "Pixel RGB thô, rộng × cao × 3 byte"], ["X-Image-Width", 1, "Header"], ["X-Image-Height", 1, "Header"], ["X-Upscaler-Path", 1, "Header: path của bộ phóng to trong GET :8808/models"]], returns: "File JPEG", no: "Trình duyệt không gọi được API này vì cổng 8081 chặn header X-. Dùng lệnh curl, hoặc tab Phóng to để tạo sẵn file pixel.", curl: () => `curl http://${where()}:8081/upscale -H 'X-Image-Width: 512' -H 'X-Image-Height: 512' -H 'X-Upscaler-Path: PATH' --data-binary @image.rgb -o upscaled.jpg` },
+  ] },
+  { port: 8082, name: "Âm thanh, tương thích OpenAI", note: "Đặt base_url của thư viện OpenAI là http://IP:8082/v1. API key điền gì cũng được.", list: [
+    { path: "/v1/models", about: "Model âm thanh đã tải", returns: "{\"object\": \"list\", \"data\": [{\"id\", \"object\", \"type\"}]}" },
+    { path: "/v1/audio/speech", about: "Đọc chữ thành tiếng", fields: [["input", 1, "Chữ tiếng Anh, tối đa 4096 ký tự"], ["model", 0, "kokoro"], ["voice", 0, "Trống là giọng mặc định"], ["speed", 0, "0.25 đến 4"], ["response_format", 0, "wav (mặc định) hoặc pcm"]], json: () => ({ model: "kokoro", input: "Hello there.", response_format: "wav" }), returns: "File WAV, hoặc PCM 16-bit gửi dần", errors: OPENAI_ERRORS, file: "hello.wav" },
+    { path: "/v1/audio/transcriptions", about: "Nghe rồi chép thành chữ", form: [["file", 1, "WAV PCM 16-bit, 8 đến 48 kHz, tối đa 12 MiB. Trang này tự đổi định dạng"], ["model", 0, "parakeet", "parakeet"], ["language", 0, "Chỉ nhận en"], ["response_format", 0, "json, verbose_json hoặc text", "json"]], returns: "{\"text\"}", errors: OPENAI_ERRORS },
+    { path: "/v1/audio/phonemes", about: "Số liệu âm vị để chấm phát âm", form: [["file", 1, "WAV PCM 16-bit, một kênh, 16000 Hz, 0,25 đến 30 giây. Trang này tự đổi định dạng"], ["model", 1, "openpronounce-fp16 hoặc glosso-fp16", "openpronounce-fp16"], ["outputs", 0, "logits, hidden20 (hidden20 chỉ có ở OpenPronounce)", "logits"]], returns: "File safetensors kiểu F16: logits [T, 392], hidden20 [T, 1024]. T = (số mẫu - 400) / 320 + 1, lấy phần nguyên. Model tự nạp ở lần gọi đầu.", errors: "400 bad_audio, audio_too_short, bad_output; 404 model_not_found; 413 audio_too_long; 500 internal; 503 busy. Dạng {\"error\": {\"code\", \"message\"}}.", file: "out.safetensors" },
+  ] },
+  { port: 8082, name: "Âm thanh, riêng của Local Dream", list: [
+    { path: "/health", about: "Server âm thanh có chạy không", returns: "{\"status\": \"ok\", \"service\", \"version\"}" },
+    { path: "/models", about: "Trạng thái các model âm thanh", returns: "{\"models\": [{\"id\", \"type\", \"state\", \"downloaded\", \"loaded\", \"voices\"}]}" },
+    { method: "POST", path: "/models/{id}/download", about: "Tải model", id: "kokoro", returns: "202 ngay khi bắt đầu tải. Theo dõi bằng GET /models.", errors: AUDIO_ERRORS, ask: "Tải model này về điện thoại?" },
+    { method: "POST", path: "/models/{id}/load", about: "Nạp model vào RAM", id: "kokoro", returns: "Trạng thái model, sau khi nạp xong", errors: AUDIO_ERRORS },
+    { method: "POST", path: "/models/{id}/unload", about: "Gỡ model khỏi RAM", id: "kokoro", returns: "Trạng thái model, sau khi gỡ xong", errors: AUDIO_ERRORS },
+    { path: "/asr/transcribe", about: "Nghe rồi chép thành chữ", fields: SOUND, sound: true, returns: "{\"text\", \"language\", \"duration\"}", errors: AUDIO_ERRORS },
+    { path: "/asr/stream", about: "Như trên, trả dần từng phần", fields: SOUND, sound: true, returns: "Luồng SSE: partial, rồi final", errors: AUDIO_ERRORS },
+    { path: "/tts/synthesize", about: "Đọc chữ thành tiếng", fields: SPEAK, json: () => ({ text: "Hello there.", speed: 1 }), returns: "File WAV", errors: AUDIO_ERRORS, file: "out.wav" },
+    { path: "/tts/stream", about: "Như trên, gửi dần từng câu", fields: SPEAK, json: () => ({ text: "Hello there.", speed: 1 }), returns: "PCM 16-bit, mono. Tần số ở header X-Sample-Rate", errors: AUDIO_ERRORS, file: "out.pcm" },
+  ] },
+];
+const where = () => host || $("ip").value.trim() || "IP";
+const quoted = text => `'${text.replaceAll("'", "'\\''")}'`;
+function table(fields) {
+  const t = put("table"), head = put("tr"), body = put("tbody"), top = put("thead"), box = put("div", undefined, "scroll");
+  head.append(put("th", "Tên"), put("th", "Bắt buộc"), put("th", "Ý nghĩa")); top.append(head);
+  for (const [name, must, about] of fields) { const tr = put("tr"), cell = put("td"); cell.append(put("code", name)); tr.append(cell, put("td", must ? "Có" : "Không"), put("td", about)); body.append(tr); }
+  t.append(top, body); box.append(t); return box;
+}
+// Shows an answer of any kind in [out].
+async function show(response, out) {
+  const type = response.headers.get("Content-Type") || "", pre = put("pre");
+  const player = blob => { const a = put("audio"); a.controls = true; a.src = URL.createObjectURL(blob); out.append(a); };
+  if (type.startsWith("audio/pcm")) return player(wavOf(await response.arrayBuffer(), +response.headers.get("X-Sample-Rate") || 24000));
+  if (type.startsWith("audio/")) return player(await response.blob());
+  out.append(pre);
+  if (type.includes("octet-stream")) {
+    const data = await response.arrayBuffer(), size = Number(new DataView(data).getBigUint64(0, true));
+    pre.textContent = `${mb(data.byteLength)} safetensors, phần đầu:\n${JSON.stringify(JSON.parse(new TextDecoder().decode(new Uint8Array(data, 8, size))), null, 2)}`;
+  } else if (type.includes("event-stream")) {
+    for await (const { name, data } of events(response)) {
+      pre.textContent += `${name}: ${JSON.stringify(data, (k, v) => typeof v === "string" && v.length > 300 ? `${v.slice(0, 40)}… (${v.length} ký tự)` : v)}\n`;
+      pre.scrollTop = pre.scrollHeight;
+      if (name === "complete" && /^(png|jpeg)$/.test(data.format)) { const img = put("img"); img.alt = "Ảnh vừa tạo"; img.style.maxWidth = "100%"; img.src = `data:image/${data.format};base64,${data.image}`; out.append(img); }
+    }
+  } else {
+    const text = await response.text();
+    try { pre.textContent = JSON.stringify(JSON.parse(text), null, 2); } catch { pre.textContent = text || "(không có nội dung)"; }
+  }
+}
+function apiItem(port, a) {
+  const method = a.method || (a.json || a.form || a.sound ? "POST" : "GET"), box = put("details", undefined, "api"), top = put("summary"), body = put("div"), out = put("div");
+  top.append(put("span", method, `verb ${method.toLowerCase()}`), put("code", `:${port}${a.path}`), put("span", a.about));
+  box.append(top, body); box.dataset.words = `${method} ${port} ${a.path} ${a.about}`.toLowerCase();
+  box.ontoggle = () => {
+    if (!box.open) return;
+    body.replaceChildren(); out.replaceChildren(); out.style.cssText = "display:grid;gap:8px";
+    const title = words => body.append(put("h3", words));
+    const fields = a.form || a.fields;
+    if (fields) { title("Tham số"); body.append(table(fields)); }
+    title("Trả về"); body.append(put("p", a.returns));
+    if (a.errors) { title("Lỗi"); body.append(put("p", a.errors)); }
+    title(a.no ? "Lệnh curl" : "Gọi thử");
+    const field = (words, input) => { const l = put("label", words); l.append(input); body.append(l); input.oninput = curl; return input; };
+    const text = value => { const i = put("input"); i.value = value || ""; i.autocomplete = "off"; return i; };
+    const command = put("pre"), path = () => id ? a.path.replace("{id}", encodeURIComponent(id.value)) : a.path;
+    let id = null, json = null, file = null;
+    const inputs = [];
+    function curl() {
+      const url = `http://${where()}:${port}${path()}`, save = a.file ? ` -o ${a.file}` : "";
+      command.textContent = a.curl ? a.curl()
+        : a.form ? `curl ${url} -F file=@audio.wav${inputs.filter(([, i]) => i.value).map(([n, i]) => ` -F ${n}=${quoted(i.value)}`).join("")}${save}`
+        : a.sound ? `curl ${url}${Object.entries(PCM).map(([k, v]) => ` -H '${k}: ${v}'`).join("")} --data-binary @audio.pcm`
+        : json ? `curl ${url} -H 'Content-Type: application/json' -d ${quoted(json.value)}${save}`
+        : `curl${method === "POST" ? " -X POST" : ""} ${url}`;
+    }
+    if (a.id) id = field("id", text(a.id));
+    if (a.json) { json = put("textarea"); json.value = JSON.stringify(a.json(), null, 2); json.rows = json.value.split("\n").length; json.spellcheck = false; field("Nội dung JSON", json); }
+    if (a.form || a.sound) { file = put("input"); file.type = "file"; file.accept = "audio/*,video/*"; field("File âm thanh", file); }
+    for (const [name, , , value] of a.form?.slice(1) || []) inputs.push([name, field(name, text(value))]);
+    curl();
+    const acts = put("div", undefined, "acts"), copy = put("button", "Sao chép curl"), send = put("button", "Gửi", "main"), message = put("p");
+    message.setAttribute("role", "status");
+    copy.onclick = async () => { try { await copyText(command.textContent); message.textContent = "Đã sao chép."; } catch { message.textContent = "Trình duyệt chặn sao chép."; } };
+    send.onclick = async () => {
+      message.className = "bad"; out.replaceChildren();
+      if (!host) return message.textContent = "Hãy kết nối trước.";
+      if (file && !file.files[0]) return message.textContent = "Hãy chọn file âm thanh.";
+      if (json) try { JSON.parse(json.value); } catch (e) { return message.textContent = `JSON sai: ${e.message}`; }
+      if (a.ask && !confirm(a.ask)) return message.textContent = "";
+      send.disabled = true; message.className = ""; message.textContent = "Đang gọi…";
+      const start = performance.now();
+      try {
+        const options = { method };
+        if (json) { options.body = json.value; options.headers = { "Content-Type": "application/json" }; }
+        if (file) {
+          const samples = await decodeSound(file.files[0]).catch(() => { throw new Error("Trình duyệt không đọc được file âm thanh này."); });
+          if (a.sound) { options.body = samples; options.headers = PCM; }
+          else { options.body = new FormData(); options.body.append("file", wavOf(to16(samples), 16000), "audio.wav"); for (const [n, i] of inputs) if (i.value) options.body.append(n, i.value); }
+        }
+        const response = await fetch(`http://${host}:${port}${path()}`, options).catch(() => { throw new Error(port === 8081 ? "Không gọi được cổng 8081. Hãy nạp một model ảnh trước (POST :8808/select)." : a.path.startsWith("/manage") && !served ? "Trình duyệt chặn: API này chỉ gọi được từ trang mở trên điện thoại." : `Không gọi được cổng ${port}.`); });
+        log(`${port} ${method} ${path()}  ${response.status}`);
+        await show(response, out);
+        message.className = response.ok ? "" : "bad";
+        message.textContent = `HTTP ${response.status}, ${num((performance.now() - start) / 1000, 2)} giây`;
+      } catch (error) { message.className = "bad"; message.textContent = error.message; }
+      send.disabled = false;
+    };
+    if (a.no) body.append(put("p", a.no)); else acts.append(send);
+    acts.append(copy); body.append(command, acts, message, out);
+  };
+  return box;
+}
+function drawDocs() {
+  $("docsList").replaceChildren(...API.map(g => {
+    const group = put("div"); group.style.cssText = "display:grid;gap:10px";
+    group.append(put("h2", `${g.name} (cổng ${g.port})`)); if (g.note) group.append(put("p", g.note, "hint"));
+    group.append(...g.list.map(a => apiItem(g.port, a))); return group;
+  }));
+}
+drawDocs();
+$("docsFind").oninput = () => {
+  const words = $("docsFind").value.toLowerCase().trim();
+  for (const group of $("docsList").children) { let any = false; for (const item of group.querySelectorAll(".api")) { item.hidden = !item.dataset.words.includes(words); any ||= !item.hidden; } group.hidden = !any; }
 };
 if (served) $("t-dash").click();
 if ($("ip").value) $("conn").requestSubmit();

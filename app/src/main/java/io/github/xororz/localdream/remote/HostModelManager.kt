@@ -132,13 +132,13 @@ class HostModelManager(private val context: Context) {
     )
 
     private fun about(spec: AudioModelSpec): JSONObject {
-        val own = spec.files.filter { !it.packed }.map { it.source ?: spec.repository }.map { it.substringBefore("/resolve/") }
+        val own = spec.files.filter { !it.packed && it.ownUrl == null }.map { it.source ?: spec.repository }.map { it.substringBefore("/resolve/") }
         return JSONObject()
             .put("developer", spec.developer)
             .put("license", spec.license)
             .put("required_memory", spec.requiredMemoryBytes)
             .put("repositories", JSONArray(own.distinct()))
-            .put("archive", spec.archive?.url ?: JSONObject.NULL)
+            .put("archive", spec.archive?.url ?: spec.files.firstNotNullOfOrNull { it.ownUrl } ?: JSONObject.NULL)
     }
 
     /** What the charts show. Only host mode takes samples, so there are some whenever this is asked. */

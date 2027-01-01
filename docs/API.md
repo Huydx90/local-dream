@@ -111,7 +111,9 @@ Gửi `{"model_id": "MODEL_ID"}` để dừng model đó, hoặc `{}` để dừ
 Mở `http://<IP>:8808/` bằng trình duyệt trên máy khác cùng mạng: đó là trang
 [`api_test.html`](api_test.html) có sẵn trong app, tự biết địa chỉ nên không cần nhập IP. Tab
 **Tổng quan** có biểu đồ RAM, nhiệt độ pin, số lượt chạy và tốc độ tạo ảnh, đọc, nghe. Tab
-**Model** có mô tả, giấy phép, link GitHub/Hugging Face của từng model, và tải, hủy tải, xóa model ảnh, bộ phóng to, model âm thanh, và nạp/gỡ model âm thanh.
+**Model** có mô tả, giấy phép, link GitHub/Hugging Face của từng model, và tải, hủy tải, xóa model ảnh, bộ phóng to, model âm thanh, và nạp/gỡ model âm thanh. Tab
+**Tài liệu API** liệt kê mọi API của ba cổng, kèm tham số, lỗi, lệnh curl và nút gọi thử ngay. Tab
+**Phát âm** cho một file hoặc câu ghi âm qua model phát âm và hiện các âm nghe được.
 
 Trang dùng các route sau. Body là JSON `{"kind": "image" | "upscaler" | "audio", "id": "..."}`.
 

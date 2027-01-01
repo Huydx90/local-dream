@@ -9,9 +9,13 @@ data class AudioModelFile(
     val sha256: String,
     // Comes out of the model's archive, not from its repository.
     val packed: Boolean = false,
-    // Where it is if not in the model's repository: `repository/resolve/revision`.
+    // Where it is if not in the model's repository: `repository/resolve/revision`,
+    // or the address of a folder outside Hugging Face.
     val source: String? = null,
-)
+) {
+    /** Its address, if that does not depend on where Hugging Face is reached. */
+    val ownUrl: String? get() = source?.takeIf { it.startsWith("https://") }?.let { "$it/$path" }
+}
 
 /**
  * One archive (tar.bz2) that holds the packed files of a model under [root],
@@ -56,7 +60,7 @@ data class AudioModelSpec(
     /** Folder under `models/audio/`. */
     val folder: String = "${type.wireName}/$id" + if (npu) "-npu" else ""
 
-    fun url(baseUrl: String, file: AudioModelFile): String = "${baseUrl.trimEnd('/')}/${file.source ?: "$repository/resolve/$revision"}/${file.path}"
+    fun url(baseUrl: String, file: AudioModelFile): String = file.ownUrl ?: "${baseUrl.trimEnd('/')}/${file.source ?: "$repository/resolve/$revision"}/${file.path}"
 }
 
 object AudioModels {
