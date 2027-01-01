@@ -64,7 +64,7 @@ data class AudioModelStatus(
  * The audio models and their engines: what is downloaded, what is loaded, and
  * who may use an engine when.
  *
- * ASR and TTS share nothing. Each has its own state, lock, queue and thread,
+ * The models share nothing. Each has its own state, lock, queue and thread,
  * so a transcription and a synthesis run at the same time, and loading or
  * unloading one never touches the other. Requests for the same engine run one
  * after another, up to [MAX_PENDING] of them.
@@ -77,6 +77,7 @@ class AudioRuntimeRegistry(
     private val storage: AudioModelStorage,
     private val asr: AsrRuntime,
     private val tts: TtsRuntime,
+    private val phonemes: (AudioModelSpec) -> PhonemeRuntime,
     private val scope: CoroutineScope,
     // Runs the block unless the model files are being moved; null if they are.
     private val unlessMoving: (() -> Unit) -> Unit? = { it() },
@@ -90,7 +91,12 @@ class AudioRuntimeRegistry(
     specs: List<AudioModelSpec> = AudioModels.ALL,
 ) {
     private val slots = specs.groupBy { it.id }.values.map { variants ->
-        Slot(variants, if (variants.first().type == AudioModelType.ASR) asr else tts)
+        val runtime = when (variants.first().type) {
+            AudioModelType.ASR -> asr
+            AudioModelType.TTS -> tts
+            AudioModelType.PHONEMES -> phonemes(variants.first())
+        }
+        Slot(variants, runtime)
     }
 
     /** One per model: the variant in use now. */
@@ -116,6 +122,9 @@ class AudioRuntimeRegistry(
         }
     }
 
+    /** How many requests for the model are running, waiting or uploading. */
+    fun pending(id: String): Int = slot(id).pending()
+
     /** Looks at the disk again, for files that changed behind the app's back. */
     fun refresh() = slots.forEach { it.refresh() }
 
@@ -139,7 +148,7 @@ class AudioRuntimeRegistry(
      * Holds a place in the queue of the engine of [type] while [block] runs, so
      * that a request is turned away before its body is read, not after.
      */
-    suspend fun <T> admit(type: AudioModelType, block: suspend () -> T): T = slot(type).admit(block)
+    suspend fun <T> admit(type: AudioModelType, block: suspend () -> T): T = slot(type).admit(block = block)
 
     /** Transcribes [samples]. Call within [admit]. */
     suspend fun transcribe(samples: FloatArray, sampleRate: Int): String = slot(AudioModelType.ASR).run("transcribe", { samples.size.toDouble() / sampleRate }) {
@@ -160,12 +169,26 @@ class AudioRuntimeRegistry(
         currentCoroutineContext().ensureActive()
     }
 
+    /**
+     * Lets [block] use the phoneme model [id]. Unlike the other models it is
+     * loaded by the first request, which waits for it.
+     */
+    suspend fun <T> recognizePhonemes(id: String, seconds: Double, block: (PhonemeRuntime) -> T): T {
+        val slot = slot(id)
+        val runtime = slot.runtime as? PhonemeRuntime
+            ?: throw AudioException(AudioError.MODEL_NOT_FOUND, "'$id' is not a phoneme model.")
+        return slot.admit(loaded = false) {
+            slot.load().await()
+            slot.run("phonemes", { seconds }) { block(runtime) }
+        }
+    }
+
     private fun slot(id: String): Slot = slots.firstOrNull { it.id == id }
         ?: throw AudioException(AudioError.MODEL_NOT_FOUND, "There is no such audio model. See GET /models.")
 
     private fun slot(type: AudioModelType): Slot = slots.first { it.type == type }
 
-    private inner class Slot(private val variants: List<AudioModelSpec>, private val runtime: AudioRuntime) {
+    private inner class Slot(private val variants: List<AudioModelSpec>, val runtime: AudioRuntime) {
         val id = variants.first().id
         val type = variants.first().type
 
@@ -412,9 +435,11 @@ class AudioRuntimeRegistry(
             } ?: throw moving()
         }
 
-        suspend fun <T> admit(block: suspend () -> T): T {
+        fun pending(): Int = synchronized(lock) { pending }
+
+        suspend fun <T> admit(loaded: Boolean = true, block: suspend () -> T): T {
             synchronized(lock) {
-                requireLoaded()
+                if (loaded) requireLoaded()
                 if (pending >= MAX_PENDING) throw busy("Too many requests are waiting for '$id'.")
                 pending++
             }
@@ -440,6 +465,8 @@ class AudioRuntimeRegistry(
                     try {
                         block()
                     } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: AudioException) {
                         throw e
                     } catch (e: Throwable) {
                         log("$id: $what failed: $e")
@@ -509,6 +536,7 @@ class AudioRuntimeRegistry(
                 ),
                 asr = ParakeetRuntime(npuLibraryDir = npu),
                 tts = KokoroRuntime(),
+                phonemes = { Wav2Vec2Runtime(it, npuLibraryDir = npu) },
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
                 unlessMoving = { ModelStorage.unlessMoving(it) },
                 availableMemory = {
@@ -517,13 +545,17 @@ class AudioRuntimeRegistry(
                 onDownloadStarted = { AudioDownloadService.start(app) },
                 log = { Log.i(TAG, it) },
                 onRun = { spec, seconds, ms ->
-                    val type = if (spec.type == AudioModelType.ASR) RunStats.Type.ASR else RunStats.Type.TTS
+                    val type = when (spec.type) {
+                        AudioModelType.ASR -> RunStats.Type.ASR
+                        AudioModelType.TTS -> RunStats.Type.TTS
+                        AudioModelType.PHONEMES -> RunStats.Type.PHONEMES
+                    }
                     RunStats.getInstance(app).add(
                         RunStats.Run(System.currentTimeMillis(), type, if (spec.npu) "${spec.id} (NPU)" else spec.id, ms, seconds),
                     )
                 },
                 npuGuard = NpuGuard(File(app.filesDir, "audio_npu_starting"), BuildConfig.VERSION_CODE),
-                specs = AudioModels.forDevice(npu = npu != null),
+                specs = AudioModels.forDevice(npu = npu != null, phonemes = BuildConfig.AUDIO_NPU),
             )
         }
     }

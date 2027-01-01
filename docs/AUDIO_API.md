@@ -1,6 +1,6 @@
 # Audio API (cổng 8082)
 
-Nhận dạng giọng nói (ASR, Parakeet TDT 0.6B v2) và đọc văn bản (TTS, Kokoro 82M), chạy ngay trên điện thoại. **Cả hai chỉ hỗ trợ tiếng Anh.**
+Nhận dạng giọng nói (ASR, Parakeet TDT 0.6B v2), đọc văn bản (TTS, Kokoro 82M) và nhận âm vị để chấm phát âm (OpenPronounce, Glosso), chạy ngay trên điện thoại. **ASR và TTS chỉ hỗ trợ tiếng Anh.**
 
 > API không có mật khẩu và không mã hóa. Chỉ dùng trong mạng tin cậy, không mở cổng ra Internet.
 
@@ -51,6 +51,37 @@ Gửi `multipart/form-data`:
 Các trường khác (`temperature`, `prompt`...) được bỏ qua. `verbose_json` có mốc thời gian theo đoạn (tối đa 20 giây), không theo từng từ.
 
 **Không nhận MP3, M4A, WebM.** Chuyển trước: `ffmpeg -i in.mp3 -ar 16000 -ac 1 -c:a pcm_s16le out.wav`
+
+### `POST /v1/audio/phonemes`
+Không có trong API của OpenAI. Chạy model âm vị rồi trả về số liệu thô; app gọi API tự tính điểm phát âm. Gửi `multipart/form-data`:
+
+| Trường | Ghi chú |
+|---|---|
+| `file` | Bắt buộc. WAV PCM 16-bit, mono, đúng 16000 Hz, 0,25–30 giây |
+| `model` | Bắt buộc. `openpronounce-fp16` hoặc `glosso-fp16` |
+| `outputs` | Các đầu ra, cách nhau bằng dấu phẩy. OpenPronounce có `logits` và `hidden20`; Glosso có `logits`. Mặc định `logits` |
+
+```bash
+curl -F file=@a.wav -F model=openpronounce-fp16 -F outputs=logits,hidden20 \
+  http://<IP>:8082/v1/audio/phonemes -o out.safetensors
+```
+
+- Server tự chuẩn hóa âm thanh: `(x - trung bình) / sqrt(phương sai + 1e-7)`.
+- Kết quả là file safetensors kiểu `F16`: `logits` cỡ `[T, 392]` (chưa qua softmax), `hidden20` cỡ `[T, 1024]`, với `T = (số mẫu - 400) / 320 + 1` (chia lấy nguyên). `__metadata__` có `model`, `backend` (`cpu` hoặc `npu`) và `inference_ms`.
+- **Không cần nạp model trước:** yêu cầu đầu tiên tự nạp rồi chạy, nên lâu hơn các lần sau. Model ở lại trong bộ nhớ cho tới khi gỡ. Bản CPU của OpenPronounce cần khoảng 1,2 GB RAM trống, của Glosso khoảng 2,4 GB.
+- Bản ghi chỉ nằm trong bộ nhớ khi xử lý, không ghi ra file hay log.
+
+Lỗi có dạng `{"error":{"code":"...","message":"..."}}`, `message` là tiếng Việt để hiện thẳng cho người dùng:
+
+| HTTP | `code` | Khi nào |
+|---|---|---|
+| 400 | `bad_audio` | Không phải WAV PCM 16-bit mono 16000 Hz |
+| 400 | `audio_too_short` | Ngắn hơn 0,25 giây |
+| 400 | `bad_output` | Model không có đầu ra đó |
+| 404 | `model_not_found` | Model không có hoặc chưa tải |
+| 413 | `audio_too_long` | Dài hơn 30 giây |
+| 500 | `internal` | Model gặp lỗi |
+| 503 | `busy` | Hàng đợi đã đủ 4, hoặc không đủ RAM để nạp |
 
 ### `POST /v1/audio/speech`
 
@@ -118,7 +149,7 @@ curl http://<IP>:8082/tts/synthesize -d '{"text":"Hello there."}' -o out.wav
 
 ## 4. Chạy song song
 
-- ASR và TTS có engine và hàng đợi riêng, nên chạy cùng lúc được.
+- Mỗi model có engine và hàng đợi riêng, nên các model chạy cùng lúc được.
 - **Mỗi engine chỉ xử lý một yêu cầu tại một thời điểm.** Con số 4 là tổng số yêu cầu đang chạy và đang chờ của mỗi engine, không phải 4 yêu cầu chạy cùng lúc.
 - Yêu cầu thứ 5 bị từ chối ngay (`MODEL_BUSY` hoặc `*_busy`) kèm header `Retry-After`.
 - Client ngắt kết nối thì yêu cầu của nó bị hủy.
@@ -132,7 +163,7 @@ curl http://<IP>:8082/tts/synthesize -d '{"text":"Hello there."}' -o out.wav
 - Kokoro chạy CPU: chưa có bản Kokoro cho NPU Snapdragon. App dùng bản fp32 vì bản int8 chậm hơn khoảng 3 lần.
 - Xóa model sẽ xóa cả hai bản.
 
-Muốn APK có phần NPU, chạy `tools/sherpa-onnx-qnn/build.sh` trước khi build app. Bỏ qua bước này thì app chỉ có bản CPU.
+Muốn APK có phần NPU, chạy `tools/sherpa-onnx-qnn/build.sh` trước khi build app. Bỏ qua bước này thì app chỉ có bản CPU, và OpenPronounce, Glosso không chạy được vì cần đoạn mã trong bản build này.
 
 ## 6. Trang thử và kiểm thử
 
@@ -141,9 +172,12 @@ Mở `http://<IP>:8808/` bằng trình duyệt trên máy cùng mạng (hoặc f
 `AudioNativeTest` chạy model thật trên máy tính. Cần có:
 - Biến môi trường `LOCALDREAM_AUDIO_MODELS` trỏ tới thư mục model (cấu trúc giống `models/audio` trong app). Không có biến này thì test tự bỏ qua.
 - Thư viện JNI của sherpa-onnx cho máy tính trong `app/src/test/jniLibs`.
+- Cho OpenPronounce và Glosso: thư viện đó phải được build với `tools/sherpa-onnx-qnn/local-dream.patch`, và cần kết quả mẫu trong `reference/<id model>/` (`samples.f32`, `logits.f32`, `hidden20.f32`, số thực 32 bit) tạo bằng ONNX Runtime trên máy tính. Không có thì phần này tự bỏ qua.
 
 Các vấn đề đã gặp, cách xử lý và số đo: [AUDIO_ISSUES.md](AUDIO_ISSUES.md).
 
 ## 7. Giấy phép
+
+App không kèm model nào; model được tải từ nơi công bố. OpenPronounce theo AGPL-3.0, Glosso (model của Facebook) theo Apache 2.0.
 
 Xem `app/src/main/assets/licenses/audio`. sherpa-onnx có chứa espeak-ng (GPL-3.0), cần lưu ý khi phân phối lại APK.

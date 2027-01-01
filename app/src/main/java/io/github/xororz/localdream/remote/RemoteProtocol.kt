@@ -37,6 +37,9 @@ object RemoteProtocol {
     /** What to open in a browser for the page of the device at [address]. */
     fun pageUrl(address: String) = "http://$address:$CONTROL_PORT"
 
+    /** The same page for a browser on this device; needs no network. */
+    val LOCAL_PAGE_URL = pageUrl("127.0.0.1")
+
     // Pseudo model id accepted by /select: starts the host's native backend
     // in --upscaler_mode (standalone upscaling, no diffusion model).
     const val UPSCALER_MODEL_ID = "__upscaler__"

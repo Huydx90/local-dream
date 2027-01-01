@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width">
 <title>Local Dream</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#0e121a);--card:light-dark(#fff,#161b26);--ink:light-dark(#171c26,#eceff5);--soft:light-dark(#5b6475,#a0a9ba);--line:light-dark(#e3e7ef,#283040);--field:light-dark(#fff,#1b2130);--accent:light-dark(#1b64be,#6aabf1);--on:light-dark(#fff,#0e121a);--wash:light-dark(#e8f1fd,#1b2a42);--bad:light-dark(#b3261e,#ff9d94);--good:light-dark(#006c10,#5fd873);--image:light-dark(#257de0,#338ced);--tts:light-dark(#f47230,#e76624);--asr:light-dark(#00b894,#00a888);--shadow:light-dark(0 1px 2px #1a2b4a0d,0 0 #0000),light-dark(0 8px 24px #1a2b4a0f,0 0 #0000)}
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#0e121a);--card:light-dark(#fff,#161b26);--ink:light-dark(#171c26,#eceff5);--soft:light-dark(#5b6475,#a0a9ba);--line:light-dark(#e3e7ef,#283040);--field:light-dark(#fff,#1b2130);--accent:light-dark(#1b64be,#6aabf1);--on:light-dark(#fff,#0e121a);--wash:light-dark(#e8f1fd,#1b2a42);--bad:light-dark(#b3261e,#ff9d94);--good:light-dark(#006c10,#5fd873);--image:light-dark(#257de0,#338ced);--tts:light-dark(#f47230,#e76624);--asr:light-dark(#00b894,#00a888);--phonemes:light-dark(#f2a600,#d28e05);--shadow:light-dark(0 1px 2px #1a2b4a0d,0 0 #0000),light-dark(0 8px 24px #1a2b4a0f,0 0 #0000)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
@@ -144,7 +144,7 @@ a{color:var(--accent)}
     </div>
     <div class="pills" role="group" aria-label="Khoảng thời gian" id="range"></div>
     <div class="two">
-      <section class="card"><h2>Số lượt chạy</h2><div class="legend"><span><i style="background:var(--image)"></i>Tạo ảnh, video</span><span><i style="background:var(--tts)"></i>Đọc</span><span><i style="background:var(--asr)"></i>Nghe</span></div><div class="chart" id="c-runs"></div></section>
+      <section class="card"><h2>Số lượt chạy</h2><div class="legend"><span><i style="background:var(--image)"></i>Tạo ảnh, video</span><span><i style="background:var(--tts)"></i>Đọc</span><span><i style="background:var(--asr)"></i>Nghe</span><span><i style="background:var(--phonemes)"></i>Phát âm</span></div><div class="chart" id="c-runs"></div></section>
       <section class="card"><div><h2>Tốc độ tạo ảnh</h2><p class="hint">Giây cho mỗi bước, càng thấp càng nhanh</p></div><div class="chart bars" id="c-image"></div></section>
       <section class="card"><div><h2>Tốc độ đọc</h2><p class="hint">Số giây âm thanh tạo được trong 1 giây, càng cao càng nhanh</p></div><div class="chart" id="c-tts"></div></section>
       <section class="card"><div><h2>Tốc độ nghe</h2><p class="hint">Số giây âm thanh nhận dạng được trong 1 giây, càng cao càng nhanh</p></div><div class="chart" id="c-asr"></div></section>
@@ -414,7 +414,7 @@ $("model").onchange = pick;
 
 // ---- Dashboard ----
 const NS = "http://www.w3.org/2000/svg";
-const KIND = { image: "Tạo ảnh", tts: "Đọc", asr: "Nghe" };
+const KIND = { image: "Tạo ảnh", tts: "Đọc", asr: "Nghe", phonemes: "Phát âm" };
 const RANGES = [["1 giờ", 3600e3], ["24 giờ", 86400e3], ["7 ngày", 7 * 86400e3], ["Tất cả", Infinity]];
 let stats = null, range = 86400e3, dashTimer = 0;
 const num = (n, digits = 1) => n.toLocaleString("vi-VN", { maximumFractionDigits: digits });
@@ -525,19 +525,19 @@ function drawSpeed(id, runs, color, ref) {
 function drawRuns(runs) {
   const now = stats.now, span = range === Infinity ? Math.max(86400e3, now - (runs[0]?.at ?? now)) : range;
   const size = span <= 3600e3 ? 300e3 : span <= 86400e3 ? 3600e3 : 86400e3 * Math.ceil(span / 86400e3 / 30);
-  const count = Math.round(span / size + .49), groups = Array.from({ length: count }, (_, i) => ({ from: now - (count - i) * size, image: 0, tts: 0, asr: 0 }));
+  const count = Math.round(span / size + .49), groups = Array.from({ length: count }, (_, i) => ({ from: now - (count - i) * size, image: 0, tts: 0, asr: 0, phonemes: 0 }));
   for (const r of runs) { const i = Math.min(count - 1, Math.floor((r.at - groups[0].from) / size)); if (groups[i]) groups[i][r.type]++; }
   const name = size < 86400e3 ? clock : day;
   plot("c-runs", {
     marks: runs.length ? groups : [], band: true, label: `${runs.length} lượt chạy`, empty: "Chưa có lượt nào trong khoảng này.",
-    high: Math.max(4, ...groups.map(g => g.image + g.tts + g.asr)),
+    high: Math.max(4, ...groups.map(g => g.image + g.tts + g.asr + g.phonemes)),
     ends: x => [[44, name(groups[0].from), "start"], [x(count - 1), "bây giờ", "end"]],
-    lines: g => [["image", "--image"], ["tts", "--tts"], ["asr", "--asr"]].map(([k, c]) => [num(g[k]), KIND[k], `var(${c})`]).concat([[name(g.from), size < 86400e3 ? `đến ${name(g.from + size)}` : ""]]),
+    lines: g => [["image", "--image"], ["tts", "--tts"], ["asr", "--asr"], ["phonemes", "--phonemes"]].map(([k, c]) => [num(g[k]), KIND[k], `var(${c})`]).concat([[name(g.from), size < 86400e3 ? `đến ${name(g.from + size)}` : ""]]),
     draw(s, x, y, slot) {
       const width = Math.max(2, Math.min(24, slot - 2));
       groups.forEach((g, i) => {
         let base = 0;
-        const parts = ["image", "tts", "asr"].filter(k => g[k]);
+        const parts = ["image", "tts", "asr", "phonemes"].filter(k => g[k]);
         parts.forEach((k, n) => {
           const last = n === parts.length - 1, low = y(base), high = y(base += g[k]), t = Math.min(high + (last ? 0 : 2), low - 1), r = last ? Math.min(4, width / 2, low - t) : 0, l = x(i) - width / 2;
           s.append(svg("path", { d: `M${l},${low}V${t + r}q0,${-r} ${r},${-r}h${width - 2 * r}q${r},0 ${r},${r}V${low}Z`, fill: `var(--${k})` }));
@@ -651,6 +651,8 @@ const ABOUT = {
   upscaler_realistic: { about: "Phóng to 4 lần cho ảnh chụp, khử nhiễu và vết nén JPEG.", by: "Kim2091", base: "UltraSharpV2 Lite (RealPLKSR)", license: "CC BY-NC-SA 4.0 (không dùng thương mại)", links: [["Hugging Face", HF + "Kim2091/UltraSharpV2"]] },
   parakeet: { about: "Nhận dạng tiếng Anh, tự thêm dấu câu và viết hoa. 600 triệu tham số.", base: "FastConformer TDT", links: [["GitHub", GH + "NVIDIA/NeMo"], ["Hugging Face", HF + "nvidia/parakeet-tdt-0.6b-v2"], ["sherpa-onnx", GH + "k2-fsa/sherpa-onnx"]] },
   kokoro: { about: "Đọc tiếng Anh với 28 giọng Mỹ và Anh. Chỉ 82 triệu tham số nhưng giọng tự nhiên.", base: "StyleTTS 2", links: [["GitHub", GH + "hexgrad/kokoro"], ["Hugging Face", HF + "hexgrad/Kokoro-82M"], ["sherpa-onnx", GH + "k2-fsa/sherpa-onnx"]] },
+  "openpronounce-fp16": { about: "Cho biết âm vị nào được phát ra, 50 lần mỗi giây, để chấm phát âm. App khác gọi qua API và tự tính điểm. Không có sẵn nút thử vì kết quả là các con số.", base: "wav2vec2 large, 392 âm vị", links: [["Hugging Face", HF + "OpenPronounce/wav2vec2-base-phones-en"]] },
+  "glosso-fp16": { about: "Model âm vị đa ngôn ngữ mà Glosso dùng để chấm phát âm. Bản CPU cần khoảng 2,4 GB RAM trống.", by: "Meta (Facebook)", base: "wav2vec2 large (LV-60), 392 âm vị", links: [["GitHub", GH + "repomesh/glosso"], ["Hugging Face", HF + "facebook/wav2vec2-lv-60-espeak-cv-ft"], ["Bản ONNX", HF + "onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX"]] },
 };
 const DMD2 = ["DMD2", GH + "tianweiy/DMD2"];
 function aboutOf(m) {
@@ -775,7 +777,7 @@ function item(m, kind) {
   const body = { kind, id: m.id };
   if (kind === "audio") {
     const busy = /ing$/.test(m.state);
-    badge(AUDIO_STATE[m.state], m.downloaded); badge(m.type === "asr" ? "Nghe" : "Đọc"); badge(mb(m.size_bytes));
+    badge(AUDIO_STATE[m.state], m.downloaded); badge(KIND[m.type]); badge(mb(m.size_bytes));
     text.append(...facts(m, kind));
     if (m.error) line(m.error, "bad");
     if (m.state === "downloading") {
@@ -1188,6 +1190,16 @@ async function transcript(family, samples, { format = "json", stream = false, si
   const json = await response.json();
   return { text: json.text, json };
 }
+// The numbers of a phoneme model: { name: { shape, bytes } }, and what it says of the run.
+async function phonemes(model, samples, { outputs, signal } = {}) {
+  const form = new FormData();
+  form.append("file", wavOf(to16(samples), 16000), "utterance.wav"); form.append("model", model);
+  if (outputs) form.append("outputs", outputs);
+  const data = await (await audio("/v1/audio/phonemes", post(form, signal))).arrayBuffer();
+  const size = Number(new DataView(data).getBigUint64(0, true)), { __metadata__: about, ...tensors } = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 8, size)));
+  for (const t of Object.values(tensors)) t.bytes = data.slice(8 + size + t.data_offsets[0], 8 + size + t.data_offsets[1]);
+  return { about, tensors };
+}
 async function act(button, out, work) {
   if (!host) return report(out, "Hãy kết nối trước.", true);
   $(button).disabled = true; report(out, "Đang chạy…");
@@ -1401,6 +1413,25 @@ async function testAudio() {
   await check("Từ chối file không phải WAV", s => { needs("asr"); const form = new FormData(); form.append("file", new Blob(["ID3 not a wav"]), "a.mp3"); return refused(() => audio("/v1/audio/transcriptions", post(form, s)), 400, "invalid_audio"); });
   await check("Từ chối thiếu header âm thanh", s => { needs("asr"); return refused(() => audio("/asr/transcribe", post(new Float32Array(16000), s)), 400, "INVALID_REQUEST"); });
   await check("Từ chối âm thanh quá 12 MiB", s => { needs("asr"); return refused(() => audio("/asr/transcribe", post(new Uint8Array(12 * 1024 * 1024 + 4), s, PCM)), 413, "PAYLOAD_TOO_LARGE"); });
+  // Loaded by the first request; put back as it was, for these are large.
+  for (const m of info.filter(m => m.type === "phonemes")) await check(`/v1/audio/phonemes: ${m.id}`, async s => {
+    if (!m.downloaded) skip("Chưa tải model");
+    const heard = (samples || new Float32Array(32000)).slice(0, 5 * 16000), outputs = m.id.startsWith("openpronounce") ? { logits: 392, hidden20: 1024 } : { logits: 392 };
+    try {
+      const { about, tensors } = await phonemes(m.id, heard, { outputs: Object.keys(outputs).join(), signal: s }), frames = Math.floor((heard.length - 400) / 320) + 1;
+      for (const [name, width] of Object.entries(outputs)) {
+        const t = tensors[name]; must(t, `Thiếu ${name}`);
+        must(t.dtype === "F16" && t.shape.join() === [frames, width].join() && t.bytes.byteLength === frames * width * 2, `${name} sai cỡ: ${t.dtype} ${t.shape}`);
+        must(new Uint16Array(t.bytes).every(v => (v & 0x7c00) !== 0x7c00), `${name} có NaN hoặc Inf`);
+      }
+      await refused(() => phonemes(m.id, heard, { outputs: "nope", signal: s }), 400, "bad_output");
+      await refused(() => phonemes(m.id, new Float32Array(2000), { signal: s }), 400, "audio_too_short");
+      return `${(heard.length / 16000).toFixed(1)} giây âm thanh, chạy ${about.inference_ms} ms trên ${about.backend.toUpperCase()}, ${frames} khung`;
+    } finally {
+      if (!before.includes(m.id)) await audio(`/models/${m.id}/unload`, post("")).catch(() => {});
+    }
+  });
+  await check("Từ chối model phát âm không có", s => refused(() => phonemes("nope", new Float32Array(16000), { signal: s }), 404, "model_not_found"));
   for (const m of [asr, tts]) if (m) await check(`Gỡ ${m.id}, báo chưa nạp, trả lại trạng thái cũ`, async s => {
     needs(m.type);
     const unload = async () => {
@@ -1463,6 +1494,7 @@ async function testSpeed() {
   let info = [];
   await check("Nạp model nghe và đọc", async s => {
     info = (await (await audio("/models", { signal: s })).json()).models;
+    info = info.filter(a => a.type !== "phonemes");
     for (const a of info) if (a.downloaded) {
       if (a.loaded) before.push(a.id);
       await audio(`/models/${a.id}/load`, post("", s)); ready[a.type] = true;

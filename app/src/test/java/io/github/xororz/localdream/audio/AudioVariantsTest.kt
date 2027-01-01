@@ -144,6 +144,7 @@ class AudioVariantsTest {
             AudioModels.PARAKEET.files.filter { "encoder" !in it.path && it.path != "tokens.txt" },
             spec.files.filter { !it.packed },
         )
-        assertEquals(listOf(AudioModels.PARAKEET, AudioModels.KOKORO), AudioModels.forDevice(npu = false))
+        assertEquals(AudioModels.ALL, AudioModels.forDevice(npu = false))
+        assertEquals(listOf(AudioModels.PARAKEET, AudioModels.KOKORO), AudioModels.forDevice(npu = false, phonemes = false))
     }
 }

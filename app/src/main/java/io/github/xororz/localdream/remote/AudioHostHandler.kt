@@ -13,8 +13,8 @@ class AudioUpload(
 /** Format of the audio sent by /tts/stream. */
 data class PcmFormat(val sampleRate: Int, val channels: Int = 1, val encoding: String = "pcm_s16le")
 
-/** Uncompressed audio, decoded. */
-class AudioClip(val samples: FloatArray, val sampleRate: Int) {
+/** Uncompressed audio, decoded and mixed to mono. [channels] is what it was before. */
+class AudioClip(val samples: FloatArray, val sampleRate: Int, val channels: Int = 1) {
     val seconds: Double get() = samples.size.toDouble() / sampleRate
 }
 
@@ -25,6 +25,9 @@ data class Transcript(val text: String, val language: String, val duration: Doub
 
 /** What to say. A [voice] of null is the default one. */
 data class SpeechRequest(val text: String, val voice: String?, val speed: Double)
+
+/** What a phoneme model made of a recording. */
+class PhonemeResult(val model: String, val backend: String, val tensors: List<Tensor>, val inferenceMs: Long)
 
 /** A model as clients name it. */
 data class AudioModelInfo(val id: String, val type: String)
@@ -70,4 +73,10 @@ interface AudioHostHandler {
     suspend fun speak(read: suspend () -> SpeechRequest): ByteArray
 
     suspend fun speakStream(read: suspend () -> SpeechRequest, onAudio: suspend (PcmFormat, ByteArray) -> Unit)
+
+    /**
+     * Runs the phoneme model [model] on a WAV [file], loading it if need be.
+     * [outputs] are the names of what is wanted, or empty for the usual one.
+     */
+    suspend fun phonemes(model: String, outputs: List<String>, file: ByteArray): PhonemeResult
 }

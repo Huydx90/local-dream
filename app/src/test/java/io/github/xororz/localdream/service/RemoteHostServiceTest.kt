@@ -32,7 +32,8 @@ class RemoteHostServiceTest {
             val text = notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
             RemoteHostService.addresses.value.forEach { assertTrue(text, RemoteProtocol.pageUrl(it) in text) }
 
-            val stop = shadowOf(notification.actions.single().actionIntent)
+            val (open, stop) = notification.actions.map { shadowOf(it.actionIntent) }
+            assertEquals("http://127.0.0.1:8808", open.savedIntent.dataString)
             assertTrue(stop.isServiceIntent)
             assertEquals(RemoteHostService.ACTION_STOP, stop.savedIntent.action)
             service.get().onStartCommand(stop.savedIntent, 0, 2)

@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.net.toUri
 import io.github.xororz.localdream.BuildConfig
 import io.github.xororz.localdream.R
 import io.github.xororz.localdream.audio.AudioHostApiHandler
@@ -452,6 +453,12 @@ class RemoteHostService : Service() {
             Intent(this, RemoteHostService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
+        val openPageIntent = PendingIntent.getActivity(
+            this,
+            1,
+            Intent(Intent.ACTION_VIEW, RemoteProtocol.LOCAL_PAGE_URL.toUri()),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
         val text = addresses.value.joinToString("\n") { RemoteProtocol.pageUrl(it) }
             .ifEmpty { getString(R.string.remote_no_network) }
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -462,6 +469,7 @@ class RemoteHostService : Service() {
             .setContentIntent(pendingIntent)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
+            .addAction(0, getString(R.string.remote_open_page), openPageIntent)
             .addAction(0, getString(R.string.remote_host_stop), stopIntent)
             .build()
     }

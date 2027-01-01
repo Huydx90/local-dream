@@ -83,7 +83,7 @@ internal object WavAudio {
         val frame = format.channels * 2
         val size = (if (streamed) available else declared.toInt()).let { it - it % frame }
         if (size == 0) throw invalid("It contains no audio.")
-        return AudioClip(PcmAudioCodec.decodePcm16(file, at, size, format.channels), format.sampleRate)
+        return AudioClip(PcmAudioCodec.decodePcm16(file, at, size, format.channels), format.sampleRate, format.channels)
     }
 
     private fun invalid(message: String) = AudioException(

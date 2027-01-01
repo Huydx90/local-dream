@@ -17,7 +17,7 @@ import org.json.JSONObject
  * what was written, said or drawn.
  */
 class RunStats(private val file: File) {
-    enum class Type { IMAGE, TTS, ASR }
+    enum class Type { IMAGE, TTS, ASR, PHONEMES }
 
     /**
      * [amount] is how much was done in [ms]: steps of an image or a video,

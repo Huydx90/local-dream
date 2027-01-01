@@ -5,9 +5,12 @@ import io.github.xororz.localdream.remote.AudioHostHandler
 import io.github.xororz.localdream.remote.AudioModelInfo
 import io.github.xororz.localdream.remote.AudioUpload
 import io.github.xororz.localdream.remote.PcmFormat
+import io.github.xororz.localdream.remote.PhonemeResult
 import io.github.xororz.localdream.remote.SpeechRequest
+import io.github.xororz.localdream.remote.Tensor
 import io.github.xororz.localdream.remote.Transcript
 import io.github.xororz.localdream.remote.TranscriptSegment
+import io.github.xororz.localdream.remote.WavAudio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -169,6 +172,56 @@ class AudioHostApiHandler(
         requireAudio(sent)
     }
 
+    override suspend fun phonemes(model: String, outputs: List<String>, file: ByteArray): PhonemeResult {
+        val status = registry.specs.firstOrNull { it.type == AudioModelType.PHONEMES && it.id.equals(model, ignoreCase = true) }
+            ?.let { registry.status(it.id).value }
+        if (status == null || !status.downloaded) {
+            throw AudioException(AudioError.MODEL_NOT_FOUND, "Điện thoại chưa tải model '$model'.", code = "model_not_found")
+        }
+        val spec = status.spec
+        val wanted = outputs.distinct().ifEmpty { listOf(DEFAULT_OUTPUT) }
+        wanted.firstOrNull { it !in spec.outputs }?.let {
+            throw invalid("Model '${spec.id}' không có đầu ra '$it', chỉ có: ${spec.outputs.keys.joinToString()}.", code = "bad_output")
+        }
+        val samples = withContext(Dispatchers.Default) { PhonemeAudio.normalize(recording(file)) }
+        return registry.recognizePhonemes(spec.id, samples.size.toDouble() / PhonemeAudio.SAMPLE_RATE) { runtime ->
+            if (samples.size > runtime.maxSamples) throw tooLong(runtime.maxSamples)
+            val start = System.nanoTime()
+            val values = runtime.run(samples, wanted)
+            val ms = (System.nanoTime() - start) / 1_000_000
+            val frames = PhonemeAudio.frames(samples.size)
+            val tensors = wanted.zip(values) { name, v ->
+                check(v.size == frames * spec.outputs.getValue(name)) { "$name has ${v.size} numbers for $frames frames" }
+                check(v.all { it.isFinite() }) { "$name has numbers that are none" }
+                Tensor(name, frames, spec.outputs.getValue(name), v)
+            }
+            PhonemeResult(spec.id, if (runtime.onNpu) "npu" else "cpu", tensors, ms)
+        }
+    }
+
+    /** The samples of a WAV [file], which has to be just what the models take. */
+    private fun recording(file: ByteArray): FloatArray {
+        val clip = try {
+            WavAudio.decode(file)
+        } catch (_: AudioException) {
+            null
+        }
+        if (clip == null || clip.sampleRate != PhonemeAudio.SAMPLE_RATE || clip.channels != 1) {
+            throw invalid("Bản ghi phải là WAV PCM 16 bit, 1 kênh, 16000 Hz.", code = "bad_audio")
+        }
+        if (clip.samples.size < PhonemeAudio.MIN_SAMPLES) {
+            throw invalid("Bản ghi ngắn hơn 0,25 giây.", code = "audio_too_short")
+        }
+        if (clip.samples.size > PhonemeAudio.MAX_SAMPLES) throw tooLong(PhonemeAudio.MAX_SAMPLES)
+        return clip.samples
+    }
+
+    private fun tooLong(samples: Int) = AudioException(
+        AudioError.PAYLOAD_TOO_LARGE,
+        "Bản ghi dài hơn ${samples / PhonemeAudio.SAMPLE_RATE} giây.",
+        code = "audio_too_long",
+    )
+
     private fun requireAudio(any: Boolean) {
         if (!any) throw AudioException(AudioError.INFERENCE_ERROR, "The model produced no audio for this text.")
     }
@@ -242,6 +295,7 @@ class AudioHostApiHandler(
     companion object {
         private const val API_VERSION = "1.0"
         private const val DEFAULT_VOICE_NAME = "default"
+        private const val DEFAULT_OUTPUT = "logits"
         private val FLOAT32_NAMES = listOf("pcm_f32le", "f32le", "float32", "pcm_float32", "pcm_float32_le", "float32le")
         private const val PCM_SAMPLE_RATE = 16_000
         const val MAX_TEXT_CHARS = 4096

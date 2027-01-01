@@ -63,6 +63,9 @@ internal fun Route.openAiAudioRoutes(handler: AudioHostHandler, log: (String) ->
     post("/audio/speech") {
         call.serve(log, { respondOpenAiError(it, TTS) }) { speech(handler) }
     }
+    post("/audio/phonemes") {
+        call.serve(log, { respondPhonemeError(it) }) { phonemes(handler) }
+    }
     route("{...}") {
         handle { call.respondOpenAiError(HttpStatusCode.NotFound, "There is no such endpoint.", "not_found") }
     }
@@ -84,15 +87,19 @@ private fun modelList(models: List<AudioModelInfo>) = JSONObject()
         ),
     )
 
-private class TranscriptionForm(val clip: AudioClip, val format: String)
-
 private suspend fun ApplicationCall.transcription(handler: AudioHostHandler) {
     var format = "json"
     val result = handler.transcribe {
-        val form = withTimeoutOrNull(BODY_TIMEOUT_MS) { receiveForm(handler) }
-            ?: throw invalid("The upload took too long.")
-        format = form.format
-        form.clip
+        val file = withTimeoutOrNull(BODY_TIMEOUT_MS) {
+            receiveForm { name, value ->
+                when (name) {
+                    "model" -> handler.requireModel(value.ifEmpty { null }, ASR)
+                    "language" -> requireLanguage(value)
+                    "response_format" -> format = transcriptFormat(value)
+                }
+            }
+        } ?: throw invalid("The upload took too long.")
+        withContext(Dispatchers.Default) { WavAudio.decode(file) }
     }
     when (format) {
         "text" -> respondBytes(result.text.toByteArray(), ContentType.Text.Plain)
@@ -120,8 +127,55 @@ private fun verbose(result: Transcript) = JSONObject()
         ),
     )
 
+/** Runs a phoneme model and answers with its numbers in the safetensors format. */
+private suspend fun ApplicationCall.phonemes(handler: AudioHostHandler) {
+    var model = ""
+    var outputs = emptyList<String>()
+    val file = withTimeoutOrNull(BODY_TIMEOUT_MS) {
+        receiveForm { name, value ->
+            when (name) {
+                "model" -> model = value
+                "outputs" -> outputs = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            }
+        }
+    } ?: throw invalid("The upload took too long.")
+    val result = handler.phonemes(model, outputs, file)
+    val metadata = mapOf(
+        "model" to result.model,
+        "backend" to result.backend,
+        "inference_ms" to result.inferenceMs.toString(),
+    )
+    respondBytes(SafeTensors.encodeHalf(result.tensors, metadata), ContentType.Application.OctetStream)
+}
+
+/** The errors of this route alone: its client shows the message to its user. */
+private suspend fun ApplicationCall.respondPhonemeError(e: AudioException) {
+    val (status, code, message) = when (e.error) {
+        AudioError.INVALID_REQUEST -> Triple(400, "bad_audio", "Không đọc được bản ghi trong yêu cầu.")
+
+        AudioError.MODEL_NOT_FOUND, AudioError.MODEL_NOT_DOWNLOADED ->
+            Triple(404, "model_not_found", "Điện thoại chưa tải model này.")
+
+        AudioError.PAYLOAD_TOO_LARGE -> Triple(413, "audio_too_long", "Bản ghi quá dài.")
+
+        AudioError.MODEL_BUSY, AudioError.MODEL_NOT_LOADED ->
+            Triple(503, "busy", "Điện thoại đang bận, thử lại sau ít giây.")
+
+        AudioError.SERVICE_UNAVAILABLE ->
+            Triple(503, "busy", "Điện thoại chưa nạp được model, có thể do thiếu bộ nhớ. Đóng bớt ứng dụng rồi thử lại.")
+
+        AudioError.INFERENCE_ERROR -> Triple(500, "internal", "Model gặp lỗi khi xử lý bản ghi.")
+    }
+    // Only messages with a code of their own are written for this route.
+    respondJson(
+        JSONObject().put("error", JSONObject().put("code", e.code ?: code).put("message", if (e.code != null) e.message else message)),
+        HttpStatusCode.fromValue(status),
+    )
+}
+
+/** The uploaded file of a form. [onField] gets the other fields, in any order. */
 @OptIn(InternalAPI::class)
-private suspend fun ApplicationCall.receiveForm(handler: AudioHostHandler): TranscriptionForm {
+private suspend fun ApplicationCall.receiveForm(onField: (name: String?, value: String) -> Unit): ByteArray {
     if (!request.contentType().match(ContentType.MultiPart.FormData)) {
         throw invalid("The request body must be multipart/form-data.")
     }
@@ -139,7 +193,7 @@ private suspend fun ApplicationCall.receiveForm(handler: AudioHostHandler): Tran
             contentLength = request.contentLength(),
             formFieldLimit = 2L * MAX_AUDIO_BYTES,
         )
-        return readForm(parser, handler)
+        return readForm(parser, onField)
     } catch (_: CancellationException) {
         currentCoroutineContext().ensureActive()
         throw malformedForm()
@@ -156,10 +210,9 @@ private suspend fun ApplicationCall.receiveForm(handler: AudioHostHandler): Tran
  * Reads all parts before reporting the first error, because a client that is
  * still sending would see its connection reset instead of the response.
  */
-private suspend fun readForm(multipart: MultiPartData, handler: AudioHostHandler): TranscriptionForm {
+private suspend fun readForm(multipart: MultiPartData, onField: (name: String?, value: String) -> Unit): ByteArray {
     var error: AudioException? = null
     var file: ByteArray? = null
-    var format = "json"
     var parts = 0
     while (true) {
         val part = try {
@@ -183,14 +236,7 @@ private suspend fun readForm(multipart: MultiPartData, handler: AudioHostHandler
                     else -> file = readFile(part.provider())
                 }
 
-                is PartData.FormItem -> {
-                    val value = part.value.trim()
-                    when (part.name) {
-                        "model" -> handler.requireModel(value.ifEmpty { null }, ASR)
-                        "language" -> requireLanguage(value)
-                        "response_format" -> format = transcriptFormat(value)
-                    }
-                }
+                is PartData.FormItem -> onField(part.name, part.value.trim())
 
                 else -> Unit
             }
@@ -201,8 +247,7 @@ private suspend fun readForm(multipart: MultiPartData, handler: AudioHostHandler
         }
     }
     error?.let { throw it }
-    val bytes = file ?: throw invalid("The 'file' field is required.", "file")
-    return TranscriptionForm(withContext(Dispatchers.Default) { WavAudio.decode(bytes) }, format)
+    return file ?: throw invalid("The 'file' field is required.", "file")
 }
 
 /** What is beyond the limit is read but not kept; see [readForm]. */

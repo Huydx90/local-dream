@@ -508,6 +508,8 @@
     <string name="remote_link_off">Off. Turn on to open this device in a browser on the same network.</string>
     <string name="remote_address_copied">Address copied</string>
     <string name="remote_copy_address">Copy address</string>
+    <string name="remote_open_page">Open web page</string>
+    <string name="remote_no_browser">No browser on this device</string>
     <string name="remote_screen_shield">Black screen (stay awake)</string>
     <string name="remote_screen_shield_exit">Tap to exit</string>
     <string name="remote_local_network_permission_required">Allow Nearby devices in app settings to use the local network.</string>
@@ -570,6 +572,7 @@
     <string name="audio_models">Audio Models</string>
     <string name="audio_asr">ASR</string>
     <string name="audio_tts">TTS</string>
+    <string name="audio_phonemes">Pronunciation</string>
     <string name="audio_developer">Developer</string>
     <string name="audio_version">Version</string>
     <string name="audio_size">Size</string>

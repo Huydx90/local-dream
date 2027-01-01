@@ -33,6 +33,8 @@ internal fun fakeSpec(real: AudioModelSpec) = real.copy(files = CONTENTS.map { (
 
 internal val FAKE_ASR = fakeSpec(AudioModels.PARAKEET)
 internal val FAKE_TTS = fakeSpec(AudioModels.KOKORO)
+internal val FAKE_PHONEMES = fakeSpec(AudioModels.OPENPRONOUNCE)
+internal val FAKE_PHONEMES_2 = fakeSpec(AudioModels.GLOSSO)
 
 /** The NPU variant, in an archive that also holds a file nobody asked for. */
 internal val ARCHIVE_BYTES = tarBz2(CONTENTS.mapKeys { "root/${it.key}" } + mapOf("../evil" to "x".toByteArray()))
@@ -110,11 +112,39 @@ internal class FakeTts : TtsRuntime {
     override fun synthesize(text: String, voice: String, speed: Float, onSamples: (FloatArray) -> Boolean) = onSynthesize(text, voice, speed, onSamples)
 }
 
+/** Answers with the number of the output, and remembers what it was given. */
+internal class FakePhonemes(private val spec: AudioModelSpec) : PhonemeRuntime {
+    val id = spec.id
+
+    @Volatile var loads = 0
+
+    @Volatile var onLoad: () -> Unit = {}
+
+    @Volatile var onRun: (FloatArray) -> Unit = {}
+
+    @Volatile var value: Float? = null
+    override var onNpu = false
+    override var maxSamples = PhonemeAudio.MAX_SAMPLES
+    override fun load(modelDir: File) {
+        loads++
+        onLoad()
+    }
+
+    override fun release() = Unit
+    override fun run(samples: FloatArray, outputs: List<String>): List<FloatArray> {
+        onRun(samples)
+        return outputs.mapIndexed { i, name ->
+            FloatArray(PhonemeAudio.frames(samples.size) * spec.outputs.getValue(name)) { value ?: (i + 1f) }
+        }
+    }
+}
+
 internal fun fakeRegistry(
     modelsDir: File,
     baseUrl: String = "http://127.0.0.1:1/",
     asr: AsrRuntime = FakeAsr(),
     tts: TtsRuntime = FakeTts(),
+    phonemes: (AudioModelSpec) -> PhonemeRuntime = ::FakePhonemes,
     availableMemory: () -> Long = { Long.MAX_VALUE },
     unlessMoving: (() -> Unit) -> Unit? = { it() },
     queueTimeoutMs: Long = 10_000,
@@ -124,6 +154,7 @@ internal fun fakeRegistry(
     storage = AudioModelStorage(OkHttpClient(), { baseUrl }) { modelsDir },
     asr = asr,
     tts = tts,
+    phonemes = phonemes,
     scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     unlessMoving = unlessMoving,
     availableMemory = availableMemory,

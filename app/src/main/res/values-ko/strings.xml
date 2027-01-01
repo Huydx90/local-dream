@@ -498,6 +498,8 @@
     <string name="remote_link_off">꺼짐. 켜면 같은 네트워크의 브라우저에서 이 기기를 열 수 있습니다.</string>
     <string name="remote_address_copied">주소를 복사했습니다</string>
     <string name="remote_copy_address">주소 복사</string>
+    <string name="remote_open_page">웹 페이지 열기</string>
+    <string name="remote_no_browser">이 기기에 브라우저가 없습니다</string>
     <string name="remote_screen_shield">검은 화면(계속 실행)</string>
     <string name="remote_screen_shield_exit">탭하여 종료</string>
     <string name="remote_local_network_permission_required">로컬 네트워크를 사용하려면 앱 설정에서 주변 기기 권한을 허용하세요.</string>
@@ -559,6 +561,7 @@
     <string name="audio_models">오디오 모델</string>
     <string name="audio_asr">ASR</string>
     <string name="audio_tts">TTS</string>
+    <string name="audio_phonemes">발음</string>
     <string name="audio_developer">개발사</string>
     <string name="audio_version">버전</string>
     <string name="audio_size">크기</string>

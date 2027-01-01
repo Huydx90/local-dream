@@ -1,6 +1,6 @@
 package io.github.xororz.localdream.audio
 
-enum class AudioModelType(val wireName: String) { ASR("asr"), TTS("tts") }
+enum class AudioModelType(val wireName: String) { ASR("asr"), TTS("tts"), PHONEMES("phonemes") }
 
 /** One file of an audio model, as published at [AudioModelSpec.revision]. */
 data class AudioModelFile(
@@ -44,6 +44,8 @@ data class AudioModelSpec(
     val archive: AudioModelArchive? = null,
     // Runs on the NPU of one kind of chip, see AudioNpu.
     val npu: Boolean = false,
+    // Of a phoneme model: what it puts out, and how many numbers per frame.
+    val outputs: Map<String, Int> = emptyMap(),
 ) {
     /** Size on the device. */
     val totalBytes: Long = files.sumOf { it.size }
@@ -163,8 +165,56 @@ object AudioModels {
         ),
     )
 
-    val ALL = listOf(PARAKEET, KOKORO)
+    private const val PHONEMES = 392
+    private const val HIDDEN = 1024
 
-    /** What to offer; of models with the same id the first one that works is used. */
-    fun forDevice(npu: Boolean): List<AudioModelSpec> = if (npu) listOf(PARAKEET_NPU_SM8750) + ALL else ALL
+    /**
+     * For scoring pronunciation: how likely each phoneme is, 50 times a second,
+     * and what the 20th layer makes of the sound.
+     */
+    val OPENPRONOUNCE = AudioModelSpec(
+        id = "openpronounce-fp16",
+        type = AudioModelType.PHONEMES,
+        name = "OpenPronounce",
+        developer = "OpenPronounce",
+        version = "wav2vec2-base-phones-en",
+        format = "ONNX fp32",
+        backend = "CPU · arm64-v8a",
+        license = "AGPL 3.0",
+        repository = "OpenPronounce/wav2vec2-base-phones-en",
+        revision = "2e12ec2f203c8bf6019647add921482fa593da21",
+        requiredMemoryBytes = 1200 * MB,
+        files = listOf(
+            AudioModelFile("onnx/model.onnx", 382_187_648L, "cd4526ba4acf63f80d287debf3c838e9c252fe99155e15e7f189fb4bdd6ef0f2"),
+        ),
+        outputs = mapOf("logits" to PHONEMES, "hidden20" to HIDDEN),
+    )
+
+    /** The model that Glosso scores pronunciation with, trained by Facebook for many languages. */
+    val GLOSSO = AudioModelSpec(
+        id = "glosso-fp16",
+        type = AudioModelType.PHONEMES,
+        name = "Glosso",
+        developer = "Facebook",
+        version = "wav2vec2-lv-60-espeak-cv-ft",
+        format = "ONNX fp16",
+        backend = "CPU · arm64-v8a",
+        license = "Apache 2.0",
+        repository = "onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX",
+        revision = "c69750f5043e5e1f8a71ab95dd3b98338c280c92",
+        // ONNX Runtime has no half floats on the CPU and doubles the size of the model.
+        requiredMemoryBytes = 2400 * MB,
+        files = listOf(
+            AudioModelFile("onnx/model_fp16.onnx", 632_331_247L, "7ff53b55abe98dc26da93f445e39d33b95491d4f0292e1fef5bcbfa40aa22932"),
+        ),
+        outputs = mapOf("logits" to PHONEMES),
+    )
+
+    val ALL = listOf(PARAKEET, KOKORO, OPENPRONOUNCE, GLOSSO)
+
+    /**
+     * What to offer; of models with the same id the first one that works is
+     * used. Without [phonemes] the app was built without the code for these.
+     */
+    fun forDevice(npu: Boolean, phonemes: Boolean = true): List<AudioModelSpec> = (if (npu) listOf(PARAKEET_NPU_SM8750) + ALL else ALL).filter { phonemes || it.type != AudioModelType.PHONEMES }
 }

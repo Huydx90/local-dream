@@ -2,7 +2,8 @@
 # Builds the JNI library of sherpa-onnx with support for the Snapdragon NPU and
 # puts it, with the QNN libraries it needs, where the app picks them up. The
 # published sherpa-onnx has no NPU support. Without this step the app builds and
-# runs too, with speech recognition on the CPU only.
+# runs too, with speech recognition on the CPU only and without the models for
+# scoring pronunciation.
 #
 #   ANDROID_NDK=/path/to/ndk QNN_SDK_ROOT=/path/to/qairt/2.51.0.260929 ./build.sh
 #
@@ -12,7 +13,8 @@
 #
 # local-dream.patch: errors become exceptions instead of ending the app, the
 # model file is mapped instead of read twice, the NPU runs at its highest clocks
-# only while it works, and the decoder and joiner of Parakeet can run on the CPU.
+# only while it works, the decoder and joiner of Parakeet can run on the CPU, and
+# local-dream-phonemes.cc runs the models for scoring pronunciation.
 set -euo pipefail
 
 VERSION=1.13.8

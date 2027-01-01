@@ -15,6 +15,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -53,6 +54,33 @@ class AudioNativeTest {
         return out.array()
     }
 
+    /** The reference, made in Python with the published models, is next to them: see docs/AUDIO_API.md. */
+    @Test
+    fun givesTheNumbersOfTheOriginalPhonemeModels() {
+        for (spec in listOf(AudioModels.OPENPRONOUNCE, AudioModels.GLOSSO)) {
+            val reference = models?.let { File(it, "reference/${spec.id}") }
+            assumeTrue(reference?.exists() == true)
+            val samples = PhonemeAudio.normalize(floats(File(reference, "samples.f32")))
+            val runtime = Wav2Vec2Runtime(spec)
+            runtime.load(File(models, "audio/${spec.folder}"))
+            try {
+                val outputs = spec.outputs.keys.toList()
+                val start = System.nanoTime()
+                val results = runtime.run(samples, outputs)
+                println("${spec.id}: ${samples.size / 16_000.0} s of sound in ${(System.nanoTime() - start) / 1_000_000} ms")
+                outputs.zip(results).forEach { (name, values) ->
+                    assertEquals(PhonemeAudio.frames(samples.size) * spec.outputs.getValue(name), values.size)
+                    assertArrayEquals(name, floats(File(reference, "$name.f32")), values, 0.01f)
+                }
+            } finally {
+                runtime.release()
+            }
+        }
+    }
+
+    private fun floats(file: File): FloatArray = ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+        .let { buffer -> FloatArray(buffer.remaining()).also { buffer.get(it) } }
+
     @Test
     fun speaksAndUnderstandsItselfWithBothEnginesAtOnce() {
         assumeTrue(models != null)
@@ -61,6 +89,7 @@ class AudioNativeTest {
             AudioModelStorage(OkHttpClient(), { "http://127.0.0.1:1" }) { models!! },
             ParakeetRuntime(),
             KokoroRuntime(),
+            { Wav2Vec2Runtime(it) },
             CoroutineScope(SupervisorJob() + Dispatchers.Default),
             log = { timings += it },
         )

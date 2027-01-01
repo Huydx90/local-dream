@@ -152,6 +152,7 @@ internal fun AudioModelsContent(
     val types = listOf(
         AudioModelType.ASR to stringResource(R.string.audio_asr),
         AudioModelType.TTS to stringResource(R.string.audio_tts),
+        AudioModelType.PHONEMES to stringResource(R.string.audio_phonemes),
     )
     Column(modifier = modifier.fillMaxSize()) {
         SecondaryTabRow(selectedTabIndex = selected) {

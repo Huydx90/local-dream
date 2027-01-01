@@ -538,7 +538,7 @@ index 07a236a..1925acb 100644
    class Impl;
    std::unique_ptr<Impl> impl_;
 diff --git a/sherpa-onnx/csrc/qnn/qnn-model.cc b/sherpa-onnx/csrc/qnn/qnn-model.cc
-index b008913..4efcee9 100644
+index b008913..5b4777b 100644
 --- a/sherpa-onnx/csrc/qnn/qnn-model.cc
 +++ b/sherpa-onnx/csrc/qnn/qnn-model.cc
 @@ -5,6 +5,10 @@
@@ -594,8 +594,15 @@ index b008913..4efcee9 100644
  class QnnModel::Impl {
   public:
    Impl(const std::string &model_so, const QnnBackend *backend, bool debug)
-@@ -48,7 +87,9 @@ class QnnModel::Impl {
-       : debug_(debug), backend_(backend) {
+@@ -44,16 +83,36 @@ class QnnModel::Impl {
+   }
+ 
+   Impl(const std::string &binary_context_file, const std::string &system_lib,
+-       const QnnBackend *backend, BinaryContextTag, bool debug)
+-      : debug_(debug), backend_(backend) {
++       const QnnBackend *backend, BinaryContextTag, bool debug,
++       std::vector<std::unique_ptr<Impl>> *others = nullptr)
++      : debug_(debug), backend_(backend), others_(others) {
      bool ok = LoadSystemLib(binary_context_file, system_lib);
      if (!ok) {
 -      return;
@@ -605,7 +612,29 @@ index b008913..4efcee9 100644
      }
  
      PostInit();
-@@ -118,8 +159,13 @@ class QnnModel::Impl {
+   }
+ 
++  // Local Dream: another graph of a context that is loaded already.
++  Impl(const QnnBackend *backend, bool debug)
++      : debug_(debug), backend_(backend) {}
++
++  bool InitFromContext(Qnn_ContextHandle_t context, GraphInfo *info) {
++    if (backend_->QnnInterface().graphRetrieve(
++            context, info->graph_name, &info->graph) != QNN_SUCCESS) {
++      SHERPA_ONNX_LOGE("Unable to retrieve graph '%s'", info->graph_name);
++      return false;
++    }
++    graph_handle_ = info->graph;
++    InitInputTensors(*info);
++    InitOutputTensors(*info);
++    PostInit();
++    return true;
++  }
++
+   bool LoadSystemLib(const std::string &binary_context_file,
+                      const std::string &system_lib) {
+     system_lib_handle_ = std::unique_ptr<void, decltype(&dlclose)>(
+@@ -118,8 +177,13 @@ class QnnModel::Impl {
      }
  
      // read file into a buffer
@@ -621,6 +650,335 @@ index b008913..4efcee9 100644
  
      QnnSystemContext_Handle_t sys_ctx_handle = nullptr;
      if (qnn_system_interface_.systemContextCreate(&sys_ctx_handle) !=
+@@ -178,7 +242,7 @@ class QnnModel::Impl {
+       free(graphs_info);
+     };
+ 
+-    if (graphs_count > 1) {
++    if (graphs_count > 1 && !others_) {
+       SHERPA_ONNX_LOGE("Only the first graph is used");
+     }
+ 
+@@ -208,6 +272,15 @@ class QnnModel::Impl {
+     InitInputTensors((*graphs_info)[0]);
+     InitOutputTensors((*graphs_info)[0]);
+ 
++    for (uint32_t i = 1; others_ && i < graphs_count; ++i) {
++      auto other = std::make_unique<Impl>(backend_, debug_);
++      if (!other->InitFromContext(context_handle, graphs_info[i])) {
++        free_graphs_info();
++        return false;
++      }
++      others_->push_back(std::move(other));
++    }
++
+     free_graphs_info();
+ 
+     return true;
+@@ -688,10 +761,27 @@ class QnnModel::Impl {
+ 
+   const QnnContext_Config_t **context_config_ = nullptr;
+   bool is_initialized_ = false;
++
++  // Local Dream: where to put the other graphs of the context, if wanted.
++  std::vector<std::unique_ptr<Impl>> *others_ = nullptr;
+ };
+ 
+ QnnModel::~QnnModel() = default;
+ 
++QnnModel::QnnModel(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
++
++std::vector<std::unique_ptr<QnnModel>> QnnModel::LoadAllGraphs(
++    const std::string &binary_context_file, const std::string &system_lib,
++    const QnnBackend *backend, bool debug) {
++  std::vector<std::unique_ptr<Impl>> others;
++  auto first = std::make_unique<Impl>(binary_context_file, system_lib, backend,
++                                      BinaryContextTag{}, debug, &others);
++  std::vector<std::unique_ptr<QnnModel>> ans;
++  ans.emplace_back(new QnnModel(std::move(first)));
++  for (auto &p : others) ans.emplace_back(new QnnModel(std::move(p)));
++  return ans;
++}
++
+ QnnModel::QnnModel(const std::string &model_so, const QnnBackend *backend,
+                    bool debug)
+     : impl_(std::make_unique<Impl>(model_so, backend, debug)) {}
+diff --git a/sherpa-onnx/csrc/qnn/qnn-model.h b/sherpa-onnx/csrc/qnn/qnn-model.h
+index d5d93c4..80c734d 100644
+--- a/sherpa-onnx/csrc/qnn/qnn-model.h
++++ b/sherpa-onnx/csrc/qnn/qnn-model.h
+@@ -24,6 +24,12 @@ class QnnModel {
+            BinaryContextTag tag, bool debug);
+   ~QnnModel();
+ 
++  // Local Dream: every graph of the context in the file, such as one model for
++  // several lengths of input. All are to be freed before the backend.
++  static std::vector<std::unique_ptr<QnnModel>> LoadAllGraphs(
++      const std::string &binary_context_file, const std::string &system_lib,
++      const QnnBackend *backend, bool debug);
++
+   bool SaveBinaryContext(const std::string &filename) const;
+ 
+   const std::vector<std::string> &InputTensorNames() const;
+@@ -49,6 +55,7 @@ class QnnModel {
+ 
+  private:
+   class Impl;
++  explicit QnnModel(std::unique_ptr<Impl> impl);
+   std::unique_ptr<Impl> impl_;
+ };
+ 
+diff --git a/sherpa-onnx/jni/CMakeLists.txt b/sherpa-onnx/jni/CMakeLists.txt
+index d0ce4e3..182ecc2 100644
+--- a/sherpa-onnx/jni/CMakeLists.txt
++++ b/sherpa-onnx/jni/CMakeLists.txt
+@@ -15,6 +15,7 @@ set(sources
+   common.cc
+   jni.cc
+   keyword-spotter.cc
++  local-dream-phonemes.cc
+   offline-diacritization.cc
+   offline-punctuation.cc
+   offline-recognizer.cc
+@@ -51,6 +52,11 @@ add_library(sherpa-onnx-jni SHARED ${sources})
+ target_compile_definitions(sherpa-onnx-jni PRIVATE SHERPA_ONNX_BUILD_SHARED_LIBS=1)
+ target_compile_definitions(sherpa-onnx-jni PRIVATE SHERPA_ONNX_BUILD_MAIN_LIB=1)
+ 
++# Local Dream: local-dream-phonemes.cc uses the QNN classes.
++if(SHERPA_ONNX_ENABLE_QNN)
++  target_include_directories(sherpa-onnx-jni PRIVATE $ENV{QNN_SDK_ROOT}/include/QNN)
++endif()
++
+ if(ANDROID OR (UNIX AND NOT APPLE))
+   set_target_properties(sherpa-onnx-jni PROPERTIES
+     LINK_FLAGS "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/sherpa-onnx-symbols.lds"
+diff --git a/sherpa-onnx/jni/local-dream-phonemes.cc b/sherpa-onnx/jni/local-dream-phonemes.cc
+new file mode 100644
+index 0000000..733a292
+--- /dev/null
++++ b/sherpa-onnx/jni/local-dream-phonemes.cc
+@@ -0,0 +1,221 @@
++// sherpa-onnx/jni/local-dream-phonemes.cc
++//
++// Added by Local Dream: runs a wav2vec2 model as it is, samples in and numbers
++// out, on ONNX Runtime or from a QNN context binary. Nothing else of
++// sherpa-onnx gives access to the output of a model.
++
++#include <algorithm>
++#include <cstdint>
++#include <memory>
++#include <stdexcept>
++#include <string>
++#include <vector>
++
++#include "onnxruntime_cxx_api.h"  // NOLINT
++#include "sherpa-onnx/csrc/session.h"
++#include "sherpa-onnx/csrc/text-utils.h"
++#include "sherpa-onnx/jni/common.h"
++
++#if SHERPA_ONNX_ENABLE_QNN
++#include "sherpa-onnx/csrc/qnn/qnn-backend.h"
++#include "sherpa-onnx/csrc/qnn/qnn-model.h"
++#endif
++
++namespace sherpa_onnx {
++
++static constexpr const char *kInput = "input_values";
++
++// Frames that wav2vec2 makes of n samples.
++static int64_t NumFrames(int64_t n) { return n < 400 ? 0 : (n - 400) / 320 + 1; }
++
++class PhonemeModel {
++ public:
++  virtual ~PhonemeModel() = default;
++  // The longest input, or 0 if there is no limit.
++  virtual int64_t MaxSamples() const = 0;
++  virtual std::vector<std::vector<float>> Run(
++      const std::vector<float> &samples,
++      const std::vector<std::string> &outputs) = 0;
++};
++
++class OrtPhonemeModel : public PhonemeModel {
++ public:
++  OrtPhonemeModel(const std::string &model, int32_t threads)
++      : env_(ORT_LOGGING_LEVEL_ERROR),
++        options_(GetSessionOptionsImpl(threads, "cpu")),
++        session_(env_, SHERPA_ONNX_TO_ORT_PATH(model), options_) {}
++
++  int64_t MaxSamples() const override { return 0; }
++
++  std::vector<std::vector<float>> Run(
++      const std::vector<float> &samples,
++      const std::vector<std::string> &outputs) override {
++    int64_t shape[] = {1, static_cast<int64_t>(samples.size())};
++    // ONNX Runtime does not write to its inputs.
++    auto in = Ort::Value::CreateTensor(
++        memory_, const_cast<float *>(samples.data()), samples.size(), shape, 2);
++    std::vector<const char *> names;
++    for (const auto &s : outputs) names.push_back(s.c_str());
++    auto out =
++        session_.Run({}, &kInput, &in, 1, names.data(), names.size());
++    std::vector<std::vector<float>> ans;
++    for (const auto &v : out) {
++      const float *p = v.GetTensorData<float>();
++      ans.emplace_back(p, p + v.GetTensorTypeAndShapeInfo().GetElementCount());
++    }
++    return ans;
++  }
++
++ private:
++  Ort::Env env_;
++  Ort::SessionOptions options_;
++  Ort::Session session_;
++  Ort::MemoryInfo memory_ =
++      Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeDefault);
++};
++
++#if SHERPA_ONNX_ENABLE_QNN
++// One graph per length. An input is filled up with silence to the shortest one
++// it fits, and what the model made of the silence is cut off again.
++class QnnPhonemeModel : public PhonemeModel {
++ public:
++  QnnPhonemeModel(const std::string &model, const std::string &backend_lib,
++                  const std::string &system_lib)
++      : backend_(backend_lib, false),
++        graphs_(QnnModel::LoadAllGraphs(model, system_lib, &backend_, false)) {
++    for (const auto &g : graphs_) {
++      if (!g->HasTensor(kInput)) {
++        throw std::runtime_error("the model has no input 'input_values'");
++      }
++    }
++    std::sort(graphs_.begin(), graphs_.end(),
++              [](const auto &a, const auto &b) { return Size(*a) < Size(*b); });
++  }
++
++  int64_t MaxSamples() const override { return Size(*graphs_.back()); }
++
++  std::vector<std::vector<float>> Run(
++      const std::vector<float> &samples,
++      const std::vector<std::string> &outputs) override {
++    int64_t n = samples.size();
++    auto it = std::find_if(graphs_.begin(), graphs_.end(),
++                           [n](const auto &g) { return Size(*g) >= n; });
++    if (it == graphs_.end()) throw std::runtime_error("the input is too long");
++    QnnModel &graph = **it;
++    auto padded = samples;
++    padded.resize(Size(graph));
++
++    struct Working {
++      const QnnBackend &backend;
++      explicit Working(const QnnBackend &b) : backend(b) {
++        backend.SetHtpPerf(true);
++      }
++      ~Working() { backend.SetHtpPerf(false); }
++    } working(backend_);
++
++    if (!graph.SetInputTensorData(kInput, padded.data(), padded.size())) {
++      throw std::runtime_error("the input was refused");
++    }
++    graph.Run();
++    std::vector<std::vector<float>> ans;
++    for (const auto &name : outputs) {
++      auto all = graph.GetOutputTensorData(name);
++      int64_t total = NumFrames(padded.size());
++      if (all.empty() || all.size() % total != 0) {
++        throw std::runtime_error("unexpected output '" + name + "'");
++      }
++      all.resize(all.size() / total * NumFrames(n));
++      ans.push_back(std::move(all));
++    }
++    return ans;
++  }
++
++ private:
++  static int64_t Size(const QnnModel &g) { return g.TensorShape(kInput).back(); }
++
++  QnnBackend backend_;  // outlives the graphs
++  std::vector<std::unique_ptr<QnnModel>> graphs_;
++};
++#endif
++
++}  // namespace sherpa_onnx
++
++static std::string ToString(JNIEnv *env, jstring s) {
++  const char *p = env->GetStringUTFChars(s, nullptr);
++  std::string ans(p);
++  env->ReleaseStringUTFChars(s, p);
++  return ans;
++}
++
++SHERPA_ONNX_EXTERN_C
++JNIEXPORT jlong JNICALL
++Java_io_github_xororz_localdream_audio_PhonemeNative_open(
++    JNIEnv *env, jobject /*obj*/, jstring model, jint threads,
++    jstring backend_lib, jstring system_lib) {
++  return SafeJNI(
++      env, "PhonemeNative_open",
++      [&]() -> jlong {
++        std::unique_ptr<sherpa_onnx::PhonemeModel> ans;
++        if (!backend_lib) {
++          ans = std::make_unique<sherpa_onnx::OrtPhonemeModel>(
++              ToString(env, model), threads);
++        } else {
++#if SHERPA_ONNX_ENABLE_QNN
++          ans = std::make_unique<sherpa_onnx::QnnPhonemeModel>(
++              ToString(env, model), ToString(env, backend_lib),
++              ToString(env, system_lib));
++#else
++          throw std::runtime_error("built without QNN");
++#endif
++        }
++        return reinterpret_cast<jlong>(ans.release());
++      },
++      static_cast<jlong>(0));
++}
++
++SHERPA_ONNX_EXTERN_C
++JNIEXPORT void JNICALL
++Java_io_github_xororz_localdream_audio_PhonemeNative_close(JNIEnv * /*env*/,
++                                                           jobject /*obj*/,
++                                                           jlong ptr) {
++  delete reinterpret_cast<sherpa_onnx::PhonemeModel *>(ptr);
++}
++
++SHERPA_ONNX_EXTERN_C
++JNIEXPORT jlong JNICALL
++Java_io_github_xororz_localdream_audio_PhonemeNative_maxSamples(
++    JNIEnv * /*env*/, jobject /*obj*/, jlong ptr) {
++  return reinterpret_cast<sherpa_onnx::PhonemeModel *>(ptr)->MaxSamples();
++}
++
++SHERPA_ONNX_EXTERN_C
++JNIEXPORT jobjectArray JNICALL
++Java_io_github_xororz_localdream_audio_PhonemeNative_run(
++    JNIEnv *env, jobject /*obj*/, jlong ptr, jfloatArray samples,
++    jobjectArray outputs) {
++  return SafeJNI(
++      env, "PhonemeNative_run",
++      [&]() -> jobjectArray {
++        std::vector<float> in(env->GetArrayLength(samples));
++        env->GetFloatArrayRegion(samples, 0, in.size(), in.data());
++        std::vector<std::string> names;
++        for (jsize i = 0; i < env->GetArrayLength(outputs); ++i) {
++          auto s = static_cast<jstring>(env->GetObjectArrayElement(outputs, i));
++          names.push_back(ToString(env, s));
++          env->DeleteLocalRef(s);
++        }
++        auto out = reinterpret_cast<sherpa_onnx::PhonemeModel *>(ptr)->Run(
++            in, names);
++        jobjectArray ans =
++            env->NewObjectArray(out.size(), env->FindClass("[F"), nullptr);
++        for (size_t i = 0; ans && i < out.size(); ++i) {
++          jfloatArray a = env->NewFloatArray(out[i].size());
++          if (!a) return nullptr;  // an OutOfMemoryError is pending
++          env->SetFloatArrayRegion(a, 0, out[i].size(), out[i].data());
++          env->SetObjectArrayElement(ans, i, a);
++          env->DeleteLocalRef(a);
++        }
++        return ans;
++      },
++      static_cast<jobjectArray>(nullptr));
++}
 diff --git a/sherpa-onnx/jni/offline-recognizer.cc b/sherpa-onnx/jni/offline-recognizer.cc
 index d160bc5..c994de6 100644
 --- a/sherpa-onnx/jni/offline-recognizer.cc
@@ -642,3 +1000,15 @@ index d160bc5..c994de6 100644
  }
  
  SHERPA_ONNX_EXTERN_C
+diff --git a/sherpa-onnx/jni/sherpa-onnx-symbols.lds b/sherpa-onnx/jni/sherpa-onnx-symbols.lds
+index 4931fa0..ce2f6f5 100644
+--- a/sherpa-onnx/jni/sherpa-onnx-symbols.lds
++++ b/sherpa-onnx/jni/sherpa-onnx-symbols.lds
+@@ -1,6 +1,7 @@
+ {
+   global:
+     Java_com_k2fsa_sherpa_onnx*;
++    Java_io_github_xororz_localdream*;
+   local:
+     *;
+ };
